@@ -27,8 +27,12 @@ Thumbs.db
 # Configuración local (puede contener datos de la empresa)
 db_config.json
 
-# Salidas generadas (pueden contener datos personales)
-salidas/
+# Salidas generadas (pueden contener datos personales).
+# Se versionan solo los scripts y la documentación; Excel, CSV y logs no.
+salidas/*
+!salidas/*.ps1
+!salidas/*.bat
+!salidas/*.md
 
 # Logs & cache
 *.log
