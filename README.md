@@ -75,7 +75,7 @@ Otros modos:
 
 ```bat
 ejecutar.bat build   :: compila el instalador (NSIS/MSI)
-ejecutar.bat web     :: solo la interfaz web en http://localhost:1420
+ejecutar.bat web     :: solo la interfaz web en http://localhost:1422
 ```
 
 También se puede ejecutar manualmente:

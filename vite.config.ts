@@ -15,7 +15,8 @@ export default defineConfig(async () => ({
   // Tauri expects a fixed port and does not want Vite to clear the screen.
   clearScreen: false,
   server: {
-    port: 1420,
+    // 1422 para convivir con GastoFlow (1420) sin conflictos de puerto.
+    port: 1422,
     strictPort: true,
     watch: {
       // Ignore the Rust backend while the frontend dev server is running.
