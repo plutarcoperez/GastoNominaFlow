@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4"
+  xmlns:nomina12="http://www.sat.gob.mx/nomina12"
+  Version="4.0" Serie="NOM" Folio="EMP-004" Fecha="2026-02-15T09:00:00"
+  SubTotal="12000.00" Total="11000.00" Moneda="MXN" TipoDeComprobante="N"
+  MetodoPago="PUE" FormaPago="03" LugarExpedicion="06600" Exportacion="01">
+  <cfdi:Emisor Rfc="ATK010101ABC" Nombre="ATK Servicios SA de CV" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="TOMA920404MDF" Nombre="Ana Torres Medina" RegimenFiscalReceptor="605"
+    UsoCFDI="CN01" DomicilioFiscalReceptor="06600"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT"
+      Descripcion="Pago de nomina" ValorUnitario="12000.00" Importe="12000.00" ObjetoImp="01"/>
+  </cfdi:Conceptos>
+  <cfdi:Complemento>
+    <nomina12:Nomina Version="1.2" TipoNomina="O" FechaPago="2026-02-15"
+      FechaInicialPago="2026-02-01" FechaFinalPago="2026-02-15" NumDiasPagados="15"
+      TotalPercepciones="12000.00" TotalDeducciones="1000.00" TotalOtrosPagos="0.00">
+      <nomina12:Emisor RegistroPatronal="A1234567890" RfcPatronOrigen="ATK010101ABC"/>
+      <nomina12:Receptor NumSeguridadSocial="12345678904"
+        FechaInicioRelLaboral="2021-03-01" Antiguedad="P52W" TipoContrato="01"
+        Sindicalizado="No" TipoJornada="01" TipoRegimen="02"
+        Departamento="RECURSOS HUMANOS" Puesto="GENERALISTA DE RH" RiesgoPuesto="1"
+        PeriodicidadPago="04" Banco="012" CuentaBancaria="123456789012345681"
+        SalarioBaseCotApor="480.00" SalarioDiarioIntegrado="480.00" ClaveEntFed="DIF"/>
+      <nomina12:Percepciones TotalSueldos="12000.00" TotalGravado="12000.00" TotalExento="0.00">
+        <nomina12:Percepcion TipoPercepcion="001" Clave="P001" Concepto="Sueldo"
+          ImporteGravado="12000.00" ImporteExento="0.00"/>
+      </nomina12:Percepciones>
+      <nomina12:Deducciones TotalOtrasDeducciones="0.00" TotalImpuestosRetenidos="1000.00">
+        <nomina12:Deduccion TipoDeduccion="002" Clave="D001" Concepto="ISR" Importe="1000.00"/>
+      </nomina12:Deducciones>
+    </nomina12:Nomina>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+      Version="1.1" UUID="D4E5F6A7-4444-5555-6666-777788889999"
+      FechaTimbrado="2026-02-15T09:01:00" RfcProvCertif="SAT970701NN3"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

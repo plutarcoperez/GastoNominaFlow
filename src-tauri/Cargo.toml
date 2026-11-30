@@ -1,0 +1,52 @@
+[package]
+name = "gastominaflow"
+version = "0.1.0"
+description = "GastoNominaFlow - Lectura y validación de CFDI de nómina para Intelisis"
+authors = ["GastoNominaFlow"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "gastominaflow_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-log = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# CFDI XML parsing (DOM style, namespace aware)
+roxmltree = "0.20"
+
+# HTTP client para la consulta de vigencia al SAT (rustls evita OpenSSL en Windows)
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+# Runtime asíncrono (Tauri ya depende de tokio)
+tokio = { version = "1", features = ["time", "sync", "macros"] }
+
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+rand = "0.8"
+thiserror = "1"
+dotenvy = "0.15"
+log = "0.4"
+
+# Recorrido recursivo de carpetas
+walkdir = "2"
+
+# Abrir archivos con la aplicación predeterminada del sistema
+open = "5"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "unwind"
+strip = true

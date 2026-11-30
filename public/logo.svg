@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="GastoNominaFlow">
+  <defs>
+    <linearGradient id="bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4F46E5"/>
+      <stop offset="0.55" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#bg)"/>
+  <path d="M20 16.5h18.5a4 4 0 0 1 4 4V44a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V20.5a4 4 0 0 1 4-4Z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="2"/>
+  <path d="M23 25h13M23 31h13M23 37h8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="44" cy="44" r="9" fill="#fff"/>
+  <path d="M40 44.2l2.6 2.6 5-5.2" stroke="#2563EB" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+src-tauri/target/
+
+# Build output
+dist/
+dist-ssr/
+*.local
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Configuración local (puede contener datos de la empresa)
+db_config.json
+
+# Logs & cache
+*.log
+cache/
+logs/
+
+# Tauri
+src-tauri/gen/

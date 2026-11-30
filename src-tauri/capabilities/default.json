@@ -1,0 +1,12 @@
+{
+  "identifier": "default",
+  "description": "Permisos por defecto de GastoNominaFlow (ventana principal).",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "dialog:default",
+    "opener:default",
+    "log:default"
+  ]
+}

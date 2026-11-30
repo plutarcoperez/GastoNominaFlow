@@ -1,0 +1,12 @@
+* text=auto
+
+# Scripts de Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios
+*.png binary
+*.ico binary
+*.icns binary
+*.xlsx binary
+*.zip binary

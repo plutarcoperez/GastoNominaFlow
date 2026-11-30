@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4"
+  xmlns:nomina12="http://www.sat.gob.mx/nomina12"
+  Version="4.0" Serie="NOM" Folio="EMP-002" Fecha="2026-01-20T09:00:00"
+  SubTotal="20000.00" Total="17000.00" Moneda="MXN" TipoDeComprobante="N"
+  MetodoPago="PUE" FormaPago="03" LugarExpedicion="06600" Exportacion="01">
+  <cfdi:Emisor Rfc="ATK010101ABC" Nombre="ATK Servicios SA de CV" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="LOGM900202MDF" Nombre="Maria Lopez Garcia" RegimenFiscalReceptor="605"
+    UsoCFDI="CN01" DomicilioFiscalReceptor="06600"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT"
+      Descripcion="Pago de nomina extraordinaria" ValorUnitario="20000.00" Importe="20000.00" ObjetoImp="01"/>
+  </cfdi:Conceptos>
+  <cfdi:Complemento>
+    <nomina12:Nomina Version="1.2" TipoNomina="E" FechaPago="2026-01-20"
+      FechaInicialPago="2026-01-01" FechaFinalPago="2026-01-20" NumDiasPagados="20"
+      TotalPercepciones="20000.00" TotalDeducciones="3000.00" TotalOtrosPagos="0.00">
+      <nomina12:Emisor RegistroPatronal="A1234567890" RfcPatronOrigen="ATK010101ABC"/>
+      <nomina12:Receptor Curp="LOGM900202MDFRPR02" NumSeguridadSocial="12345678902"
+        FechaInicioRelLaboral="2019-05-01" Antiguedad="P80W" TipoContrato="01"
+        Sindicalizado="No" TipoJornada="01" TipoRegimen="02" NumEmpleado="EMP-002"
+        Departamento="CONTABILIDAD" Puesto="CONTADORA" RiesgoPuesto="1"
+        PeriodicidadPago="99" Banco="012" CuentaBancaria="123456789012345679"
+        SalarioBaseCotApor="700.00" SalarioDiarioIntegrado="700.00" ClaveEntFed="DIF"/>
+      <nomina12:Percepciones TotalSueldos="20000.00" TotalGravado="20000.00" TotalExento="0.00">
+        <nomina12:Percepcion TipoPercepcion="002" Clave="P010" Concepto="Aguinaldo"
+          ImporteGravado="20000.00" ImporteExento="0.00"/>
+      </nomina12:Percepciones>
+      <nomina12:Deducciones TotalOtrasDeducciones="0.00" TotalImpuestosRetenidos="3000.00">
+        <nomina12:Deduccion TipoDeduccion="002" Clave="D010" Concepto="ISR" Importe="3000.00"/>
+      </nomina12:Deducciones>
+    </nomina12:Nomina>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+      Version="1.1" UUID="B2C3D4E5-2222-3333-4444-555566667777"
+      FechaTimbrado="2026-01-20T09:01:00" RfcProvCertif="SAT970701NN3"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

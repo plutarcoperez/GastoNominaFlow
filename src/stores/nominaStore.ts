@@ -1,0 +1,126 @@
+import { create } from "zustand";
+
+import { sampleData } from "@/lib/sampleData";
+import type {
+  FolderPreview,
+  NominaValidationUpdate,
+  ParseError,
+  ProcessedNomina,
+  ProgressPayload,
+  SatMode,
+  ScanResult,
+} from "@/types";
+
+export type ProcessingStatus = "idle" | "processing" | "done" | "error";
+
+interface NominaState {
+  items: ProcessedNomina[];
+  errors: ParseError[];
+  folder: string | null;
+  status: ProcessingStatus;
+  progress: ProgressPayload;
+  durationMs: number | null;
+  satMode: SatMode;
+  errorMessage: string | null;
+  isSample: boolean;
+  /** Resumen de la carpeta (recursivo) mostrado al empezar a procesar. */
+  preview: FolderPreview | null;
+
+  setProcessing: (folder: string, satMode: SatMode) => void;
+  setPreview: (preview: FolderPreview | null) => void;
+  setProgress: (payload: ProgressPayload) => void;
+  setResult: (result: ScanResult) => void;
+  updateSat: (payload: NominaValidationUpdate) => void;
+  setError: (message: string) => void;
+  loadSample: () => void;
+  reset: () => void;
+}
+
+const initialProgress: ProgressPayload = { current: 0, total: 0, file: "" };
+
+export const useNominaStore = create<NominaState>((set) => ({
+  items: [],
+  errors: [],
+  folder: null,
+  status: "idle",
+  progress: initialProgress,
+  durationMs: null,
+  satMode: "mock",
+  errorMessage: null,
+  isSample: false,
+  preview: null,
+
+  setProcessing: (folder, satMode) =>
+    set({
+      status: "processing",
+      folder,
+      satMode,
+      items: [],
+      errors: [],
+      progress: initialProgress,
+      durationMs: null,
+      errorMessage: null,
+      isSample: false,
+      preview: null,
+    }),
+
+  setPreview: (preview) => set({ preview }),
+
+  setProgress: (payload) => set({ progress: payload }),
+
+  setResult: (result) =>
+    set({
+      items: result.items,
+      errors: result.errors,
+      folder: result.folder,
+      durationMs: result.durationMs,
+      satMode: (result.satMode as SatMode) ?? "mock",
+      status: "done",
+      errorMessage: null,
+      isSample: false,
+    }),
+
+  updateSat: ({ uuid, rutaXml, sat, overall, warnings }) =>
+    set((state) => ({
+      items: state.items.map((item) =>
+        (uuid !== "" && item.nomina.uuid === uuid) ||
+        item.nomina.rutaXml === rutaXml
+          ? { ...item, sat, overall, warnings }
+          : item,
+      ),
+    })),
+
+  setError: (message) =>
+    set({
+      status: "error",
+      errorMessage: message,
+      items: [],
+      errors: [],
+    }),
+
+  loadSample: () =>
+    set({
+      items: sampleData,
+      errors: [],
+      folder: null,
+      status: "done",
+      durationMs: 1234,
+      satMode: "mock",
+      errorMessage: null,
+      isSample: true,
+      preview: null,
+    }),
+
+  reset: () =>
+    set({
+      items: [],
+      errors: [],
+      folder: null,
+      status: "idle",
+      progress: initialProgress,
+      durationMs: null,
+      errorMessage: null,
+      isSample: false,
+      preview: null,
+    }),
+}));
