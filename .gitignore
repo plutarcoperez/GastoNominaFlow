@@ -27,6 +27,9 @@ Thumbs.db
 # Configuración local (puede contener datos de la empresa)
 db_config.json
 
+# Salidas generadas (pueden contener datos personales)
+salidas/
+
 # Logs & cache
 *.log
 cache/
