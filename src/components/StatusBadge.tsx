@@ -8,7 +8,7 @@ import {
   SearchX,
   ShieldAlert,
   ShieldCheck,
-  UserPlus,
+  UserCheck,
   UserX,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -101,7 +101,7 @@ const providerConfig: Record<
   por_agregar: {
     label: "Existe en Prov",
     variant: "info",
-    icon: <UserPlus className="size-3" />,
+    icon: <UserCheck className="size-3" />,
   },
   sin_proveedor: {
     label: "No está en Prov",
