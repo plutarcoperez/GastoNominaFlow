@@ -124,11 +124,12 @@ Se generan:
 El endpoint del actualizador está en `src-tauri/tauri.conf.json`:
 
 ```text
-https://github.com/plutarcoperez/GastoNominaFlow-Releases/releases/latest/download/latest.json
+https://github.com/plutarcoperez/GastoNominaFlow/releases/latest/download/latest.json
 ```
 
-Ese endpoint debe ser **público**. El repositorio del código puede seguir
-privado; se recomienda un repositorio público separado solo para releases.
+El repositorio debe ser **público** para que la app pueda descargar
+`latest.json` sin autenticación. Si prefieres mantener el código privado, usa un
+repositorio público aparte solo para releases y cambia la URL del endpoint.
 
 Para publicar una versión nueva:
 
@@ -324,3 +325,4 @@ winget install --id GitHub.cli
 gh auth login
 gh repo create GastoNominaFlow --private --source . --push
 ```
+
