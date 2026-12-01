@@ -21,7 +21,7 @@ pub struct AppState {
     pub sat_cache: Arc<SatCache>,
     /// Último escaneo de carpeta, para no recorrer el disco dos veces.
     pub scan_cache: ScanCache,
-    /// Configuración de bases de datos (RFC receptor ↔ base Intelisis).
+    /// Configuración de bases de datos (RFC emisor ↔ base Intelisis).
     pub db_config: Arc<RwLock<DbConfigStore>>,
 }
 
@@ -35,11 +35,35 @@ impl AppState {
     }
 }
 
+/// Carga variables de entorno desde los `.env` conocidos.
+///
+/// En desarrollo se usa el `.env` del proyecto. En la app instalada el archivo
+/// puede estar en `%APPDATA%\GastoNominaFlow\.env` o junto al ejecutable.
+/// `dotenvy` no sobrescribe variables ya definidas, por lo que el primer
+/// archivo encontrado tiene prioridad.
+fn load_env() {
+    let _ = dotenvy::dotenv();
+
+    let appdata_env = std::env::var_os("APPDATA").map(|dir| {
+        std::path::PathBuf::from(dir)
+            .join("GastoNominaFlow")
+            .join(".env")
+    });
+    let exe_env = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(".env")));
+
+    for path in [appdata_env, exe_env].into_iter().flatten() {
+        if path.is_file() {
+            let _ = dotenvy::from_path(&path);
+        }
+    }
+}
+
 /// Punto de entrada invocado desde `main.rs`.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Carga variables de entorno desde `.env` (si existe).
-    dotenvy::dotenv().ok();
+    load_env();
 
     let sat_mode = commands::sat_validator::SatConfig::from_env().mode;
     println!("Modo de validación SAT: {}", sat_mode.as_str());

@@ -229,6 +229,15 @@ Todas las variables son opcionales. El `.bat` crea `.env` automáticamente.
 El modo SAT y el tema también se cambian desde la **pantalla de Configuración**
 (se guardan en `localStorage`).
 
+La app busca el `.env` en este orden:
+
+1. `.env` del directorio de trabajo (desarrollo).
+2. `%APPDATA%\GastoNominaFlow\.env`.
+3. `.env` junto al ejecutable.
+
+En la versión instalada usa la opción 2 (o la 3), porque el instalador no
+incluye credenciales.
+
 ### Bases de datos Intelisis
 
 En **Configuración → Bases de Datos** se asocia cada **RFC emisor** (la empresa
