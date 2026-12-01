@@ -12,7 +12,7 @@ export type Theme = "light" | "dark";
 export type GeneracionMode = "mock" | "real";
 
 const THEME_KEY = "gastomina-theme";
-const SAT_MODE_KEY = "gastomina-sat-mode";
+export const SAT_MODE_KEY = "gastomina-sat-mode";
 const DEFAULT_FOLDER_KEY = "gastomina-default-folder";
 const GENERACION_MODE_KEY = "gastomina-generacion-mode";
 

@@ -18,7 +18,7 @@ import { formatDuration } from "@/lib/format";
 import { getAppConfig, isTauri, openFile, revealPath } from "@/lib/tauri";
 import { formatearMensajeError } from "@/lib/utils";
 import { useNominaStore } from "@/stores/nominaStore";
-import { useSettingsStore } from "@/stores/settingsStore";
+import { SAT_MODE_KEY, useSettingsStore } from "@/stores/settingsStore";
 import type { FolderPreview, ProcessedNomina } from "@/types";
 
 function plural(count: number, singular: string, pluralForm: string): string {
@@ -61,7 +61,11 @@ export function App() {
     if (!isTauri) return;
     getAppConfig()
       .then((config) => {
-        if (config.satMode) setSatMode(config.satMode);
+        // El .env solo siembra el modo la primera vez. Si el usuario ya eligió
+        // un modo, se respeta lo guardado en localStorage.
+        if (config.satMode && !localStorage.getItem(SAT_MODE_KEY)) {
+          setSatMode(config.satMode);
+        }
         if (
           !localStorage.getItem("gastomina-default-folder") &&
           config.defaultFolder
