@@ -33,8 +33,8 @@ paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**
   faltantes, días pagados en cero y diferencias entre el total del CFDI y
   percepciones − deducciones + otros pagos.
 - **Verificación en Intelisis** por cada XML: busca el RFC del receptor en
-  `dbo.Prov` para saber si se puede agregar a `Personal`. La tabla muestra
-  **Por agregar**, **Sin proveedor**, **Sin config.** o **Error**.
+  `dbo.Prov`. La tabla muestra **Por agregar**, **Sin proveedor**, **Sin
+  config.** o **Error**.
 - **Actualizaciones automáticas** en la versión instalada: consulta un
   `latest.json` público al iniciar y permite descargar e instalar la nueva
   versión.
@@ -167,7 +167,7 @@ git**. Si se pierden, ya no se podrán firmar actualizaciones.
 4. Revisa el dashboard, filtra y ordena.
 5. Haz clic en una fila para abrir el detalle completo.
 6. ¿No tienes XML a la mano? Pulsa **Ver datos de ejemplo**.
-7. La columna **Personal** se llena después de leer los XML: consulta `Prov`
+7. La columna **Proveedor** se llena después de leer los XML: consulta `Prov`
    en la base que corresponde al RFC emisor.
 
 En `ejemplos/` hay tres XML de prueba (dos válidos y uno con avisos) para

@@ -260,7 +260,7 @@ function ProviderLookupSection({
   const mensaje = lookup
     ? lookup.mensaje ??
       (lookup.estado === "por_agregar"
-        ? "El receptor existe en Prov y se agregará a Personal."
+        ? "El RFC del receptor existe en dbo.Prov."
         : "Sin detalle adicional.")
     : isSample
       ? "Datos de ejemplo: no se consulta SQL."
