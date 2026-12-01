@@ -33,7 +33,7 @@ paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**
   faltantes, días pagados en cero y diferencias entre el total del CFDI y
   percepciones − deducciones + otros pagos.
 - **Verificación en Intelisis** por cada XML: busca el RFC del receptor en
-  `dbo.Prov`. La tabla muestra **Por agregar**, **Sin proveedor**, **Sin
+  `dbo.Prov`. La tabla muestra **Existe en Prov**, **No está en Prov**, **Sin
   config.** o **Error**.
 - **Actualizaciones automáticas** en la versión instalada: consulta un
   `latest.json` público al iniciar y permite descargar e instalar la nueva

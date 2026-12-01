@@ -43,7 +43,7 @@ const columns: Column[] = [
   { key: "uuid", label: "Folio Fiscal (UUID)", sortable: true, className: "w-[230px]" },
   { key: "empleado", label: "Empleado", sortable: true },
   { key: "empresa", label: "Empresa", sortable: true },
-  { key: "personal", label: "Proveedor", sortable: false, className: "w-[140px]" },
+  { key: "personal", label: "Proveedor", sortable: false, className: "w-[175px]" },
   { key: "tipo", label: "Tipo", sortable: false, className: "w-[105px]" },
   { key: "fechaPago", label: "Fecha pago", sortable: true, className: "w-[115px]" },
   { key: "percepciones", label: "Percepciones", sortable: true, className: "w-[130px] text-right" },

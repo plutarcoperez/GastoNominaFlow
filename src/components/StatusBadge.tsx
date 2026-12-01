@@ -99,12 +99,12 @@ const providerConfig: Record<
   }
 > = {
   por_agregar: {
-    label: "Por agregar",
+    label: "Existe en Prov",
     variant: "info",
     icon: <UserPlus className="size-3" />,
   },
   sin_proveedor: {
-    label: "Sin proveedor",
+    label: "No está en Prov",
     variant: "warning",
     icon: <UserX className="size-3" />,
   },
