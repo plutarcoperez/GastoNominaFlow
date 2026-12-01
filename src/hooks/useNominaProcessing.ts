@@ -59,8 +59,8 @@ export function useNominaProcessing() {
         const result = await processFolder(folder, satMode);
         setResult(result);
 
-        // La verificación en Prov/Personal se hace después de mostrar la
-        // tabla, para no retrasar la lectura de los XML.
+        // La verificación en Prov se hace después de mostrar la tabla, para
+        // no retrasar la lectura de los XML.
         const queries = result.items.map((item) => ({
           uuid: item.nomina.uuid,
           rutaXml: item.nomina.rutaXml,
@@ -82,7 +82,6 @@ export function useNominaProcessing() {
               proveedor: null,
               rfcProveedor: null,
               nombreProveedor: null,
-              personalExiste: null,
               databaseName: null,
               mensaje,
             }));

@@ -32,7 +32,7 @@ interface NominaState {
   setProgress: (payload: ProgressPayload) => void;
   setResult: (result: ScanResult) => void;
   updateSat: (payload: NominaValidationUpdate) => void;
-  /** Actualiza el estado de Prov/Personal de los XML ya cargados. */
+  /** Actualiza el estado de Prov de los XML ya cargados. */
   setProviderLookups: (lookups: ProviderLookupResult[]) => void;
   setError: (message: string) => void;
   loadSample: () => void;

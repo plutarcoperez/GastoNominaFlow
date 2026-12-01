@@ -33,8 +33,8 @@ paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**
   faltantes, días pagados en cero y diferencias entre el total del CFDI y
   percepciones − deducciones + otros pagos.
 - **Verificación en Intelisis** por cada XML: busca el RFC del receptor en
-  `dbo.Prov` y revisa si ya existe en `dbo.Personal`. La tabla muestra
-  **Por agregar**, **Ya existe**, **Sin proveedor**, **Sin config.** o **Error**.
+  `dbo.Prov` para saber si se puede agregar a `Personal`. La tabla muestra
+  **Por agregar**, **Sin proveedor**, **Sin config.** o **Error**.
 - **Actualizaciones automáticas** en la versión instalada: consulta un
   `latest.json` público al iniciar y permite descargar e instalar la nueva
   versión.
@@ -161,8 +161,8 @@ git**. Si se pierden, ya no se podrán firmar actualizaciones.
 4. Revisa el dashboard, filtra y ordena.
 5. Haz clic en una fila para abrir el detalle completo.
 6. ¿No tienes XML a la mano? Pulsa **Ver datos de ejemplo**.
-7. La columna **Personal** se llena después de leer los XML: consulta `Prov` y
-   `Personal` en la base que corresponde al RFC emisor.
+7. La columna **Personal** se llena después de leer los XML: consulta `Prov`
+   en la base que corresponde al RFC emisor.
 
 En `ejemplos/` hay tres XML de prueba (dos válidos y uno con avisos) para
 probar la lectura de carpeta sin datos reales.
@@ -274,7 +274,7 @@ GastoNominaFlow/
 │  └─ types/                 # tipos compartidos con Rust
 └─ src-tauri/                # Backend Rust
    └─ src/
-      ├─ commands/           # process_folder, parser, SAT, db_config, Prov/Personal
+      ├─ commands/           # process_folder, parser, SAT, db_config, Prov
       ├─ models/             # Nómina 1.2, validaciones
       └─ utils/              # escaneo de carpetas, caché
 ```

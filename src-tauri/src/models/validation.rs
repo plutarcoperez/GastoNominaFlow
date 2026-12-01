@@ -102,7 +102,7 @@ pub struct ScanResult {
     pub sat_mode: String,
 }
 
-/// Consulta para verificar si un receptor existe en dbo.Prov y dbo.Personal.
+/// Consulta para verificar si un receptor existe en dbo.Prov.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderQuery {
@@ -112,14 +112,12 @@ pub struct ProviderQuery {
     pub rfc_receptor: String,
 }
 
-/// Estado visual de un XML frente a Prov/Personal.
+/// Estado visual de un XML frente a Prov.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderEstado {
-    /// El receptor existe en Prov y todavía no está en Personal.
+    /// El receptor existe en Prov; se agregará a Personal.
     PorAgregar,
-    /// El receptor existe en Prov y ya está en Personal.
-    YaExiste,
     /// El receptor no existe en Prov.
     SinProveedor,
     /// No hay base de datos o conexión SQL configurada.
@@ -138,7 +136,6 @@ pub struct ProviderLookup {
     pub proveedor: Option<String>,
     pub rfc_proveedor: Option<String>,
     pub nombre_proveedor: Option<String>,
-    pub personal_existe: Option<bool>,
     pub database_name: Option<String>,
     pub mensaje: Option<String>,
 }

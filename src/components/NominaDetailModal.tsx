@@ -261,19 +261,17 @@ function ProviderLookupSection({
     ? lookup.mensaje ??
       (lookup.estado === "por_agregar"
         ? "El receptor existe en Prov y se agregará a Personal."
-        : lookup.estado === "ya_existe"
-          ? "El receptor ya existe en Personal."
-          : "Sin detalle adicional.")
+        : "Sin detalle adicional.")
     : isSample
       ? "Datos de ejemplo: no se consulta SQL."
-      : "Consultando dbo.Prov y dbo.Personal…";
+      : "Consultando dbo.Prov…";
 
   return (
     <div className="rounded-lg border border-border p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Proveedor / Personal
+            Proveedor
           </p>
           <p className="mt-1 text-sm">{mensaje}</p>
         </div>
@@ -286,16 +284,6 @@ function ProviderLookupSection({
           <DataRow label="Proveedor" value={lookup.proveedor} mono />
           <DataRow label="RFC proveedor" value={lookup.rfcProveedor} mono />
           <DataRow label="Nombre proveedor" value={lookup.nombreProveedor} />
-          <DataRow
-            label="¿Existe en Personal?"
-            value={
-              lookup.personalExiste == null
-                ? "—"
-                : lookup.personalExiste
-                  ? "Sí"
-                  : "No"
-            }
-          />
         </div>
       )}
     </div>

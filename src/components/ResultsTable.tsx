@@ -27,7 +27,7 @@ interface ResultsTableProps {
   onSelect: (item: ProcessedNomina) => void;
   onReveal: (path: string) => void;
   onOpenFile: (path: string) => void;
-  /** En datos de ejemplo no se consulta Prov/Personal. */
+  /** En datos de ejemplo no se consulta Prov. */
   isSample?: boolean;
 }
 

@@ -41,7 +41,7 @@ export function openFile(path: string): Promise<void> {
   return invoke("open_file", { path });
 }
 
-/** Verifica en dbo.Prov y dbo.Personal cada RFC receptor de los XML. */
+/** Verifica en dbo.Prov cada RFC receptor de los XML. */
 export function lookupProviders(
   queries: ProviderLookupQuery[],
 ): Promise<ProviderLookupResult[]> {

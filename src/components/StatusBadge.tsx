@@ -8,7 +8,6 @@ import {
   SearchX,
   ShieldAlert,
   ShieldCheck,
-  UserCheck,
   UserPlus,
   UserX,
 } from "lucide-react";
@@ -103,11 +102,6 @@ const providerConfig: Record<
     label: "Por agregar",
     variant: "info",
     icon: <UserPlus className="size-3" />,
-  },
-  ya_existe: {
-    label: "Ya existe",
-    variant: "success",
-    icon: <UserCheck className="size-3" />,
   },
   sin_proveedor: {
     label: "Sin proveedor",

@@ -1,10 +1,10 @@
-//! Verificación visual de proveedores (`Prov`) y personal (`Personal`).
+//! Verificación visual de proveedores (`Prov`).
 //!
 //! La app consulta, por cada XML de nómina, si el RFC del receptor existe como
-//! proveedor en la base de datos que corresponde al RFC emisor. También revisa
-//! si ya existe en `Personal` para saber si se va a agregar o si ya está.
+//! proveedor en la base de datos que corresponde al RFC emisor. Si existe, el
+//! empleado se puede agregar a `Personal`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use tauri::State;
@@ -116,10 +116,8 @@ async fn connect(config: &SqlConfig, database: &str) -> Result<SqlClient, String
     Ok(client)
 }
 
-/// Lee los proveedores y las claves de Personal de la base indicada.
-async fn load_data(
-    client: &mut SqlClient,
-) -> Result<(HashMap<String, (String, String)>, HashSet<String>), String> {
+/// Lee los proveedores de la base indicada, indexados por RFC.
+async fn load_providers(client: &mut SqlClient) -> Result<HashMap<String, (String, String)>, String> {
     let stream = client
         .simple_query(
             "SELECT Proveedor, RFC, Nombre \
@@ -157,27 +155,7 @@ async fn load_data(
         by_rfc.insert(key, (proveedor, nombre));
     }
 
-    let stream = client
-        .simple_query("SELECT Personal FROM dbo.Personal")
-        .await
-        .map_err(|e| format!("Error consultando dbo.Personal: {e}"))?;
-
-    let rows = stream
-        .into_first_result()
-        .await
-        .map_err(|e| format!("Error leyendo dbo.Personal: {e}"))?;
-
-    let mut personal = HashSet::new();
-    for row in rows {
-        if let Some(clave) = row.get::<&str, _>("Personal") {
-            let clave = clave.trim();
-            if !clave.is_empty() {
-                personal.insert(clave.to_string());
-            }
-        }
-    }
-
-    Ok((by_rfc, personal))
+    Ok(by_rfc)
 }
 
 fn sin_configuracion(query: ProviderQuery, database: Option<String>, mensaje: &str) -> ProviderLookup {
@@ -188,7 +166,6 @@ fn sin_configuracion(query: ProviderQuery, database: Option<String>, mensaje: &s
         proveedor: None,
         rfc_proveedor: None,
         nombre_proveedor: None,
-        personal_existe: None,
         database_name: database,
         mensaje: Some(mensaje.to_string()),
     }
@@ -202,13 +179,12 @@ fn error_lookup(query: ProviderQuery, database: Option<String>, mensaje: String)
         proveedor: None,
         rfc_proveedor: None,
         nombre_proveedor: None,
-        personal_existe: None,
         database_name: database,
         mensaje: Some(mensaje),
     }
 }
 
-/// Consulta `Prov` y `Personal` para cada XML.
+/// Consulta `Prov` para cada XML.
 ///
 /// La base se resuelve con el RFC emisor usando `db_config.json`.
 #[tauri::command]
@@ -258,25 +234,19 @@ pub async fn lookup_providers(
 
     for (database, group) in by_db {
         match connect(&config, &database).await {
-            Ok(mut client) => match load_data(&mut client).await {
-                Ok((by_rfc, personal)) => {
+            Ok(mut client) => match load_providers(&mut client).await {
+                Ok(by_rfc) => {
                     for query in group {
                         let rfc = query.rfc_receptor.trim().to_uppercase();
                         match by_rfc.get(&rfc) {
                             Some((proveedor, nombre)) => {
-                                let exists = personal.contains(proveedor);
                                 results.push(ProviderLookup {
                                     uuid: query.uuid,
                                     ruta_xml: query.ruta_xml,
-                                    estado: if exists {
-                                        ProviderEstado::YaExiste
-                                    } else {
-                                        ProviderEstado::PorAgregar
-                                    },
+                                    estado: ProviderEstado::PorAgregar,
                                     proveedor: Some(proveedor.clone()),
                                     rfc_proveedor: Some(rfc),
                                     nombre_proveedor: Some(nombre.clone()),
-                                    personal_existe: Some(exists),
                                     database_name: Some(database.clone()),
                                     mensaje: None,
                                 });
@@ -292,7 +262,6 @@ pub async fn lookup_providers(
                                     proveedor: None,
                                     rfc_proveedor: None,
                                     nombre_proveedor: None,
-                                    personal_existe: None,
                                     database_name: Some(database.clone()),
                                     mensaje: Some(mensaje),
                                 });
