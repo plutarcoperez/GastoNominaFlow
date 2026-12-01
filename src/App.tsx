@@ -9,6 +9,7 @@ import { Header } from "@/components/Header";
 import { NominaDetailModal } from "@/components/NominaDetailModal";
 import { ResultsTable } from "@/components/ResultsTable";
 import { Settings } from "@/components/Settings";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useFilters } from "@/hooks/useFilters";
@@ -232,6 +233,7 @@ export function App() {
         isSample={isSample}
       />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <UpdateBanner />
     </div>
   );
 }

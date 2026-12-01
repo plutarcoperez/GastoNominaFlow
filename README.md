@@ -5,9 +5,10 @@ Aplicación de escritorio para **leer, validar y revisar CFDI de nómina**
 paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**.
 
 > **Estado (etapa 1):** pantalla de inicio, lectura recursiva de XML, dashboard,
-> filtros, tabla de resultados, detalle por nómina, validación SAT (mock/real) y
-> configuración sin EFOS. **La generación del movimiento en Intelisis se
-> implementará en la siguiente etapa.**
+> filtros, tabla de resultados, detalle por nómina, validación SAT (mock/real),
+> verificación de proveedor/personal en Intelisis y configuración sin EFOS.
+> **La generación del movimiento en Intelisis se implementará en la siguiente
+> etapa.**
 
 ---
 
@@ -31,8 +32,14 @@ paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**
 - **Avisos locales** de estructura: UUID/fecha de pago/CURP/número de empleado
   faltantes, días pagados en cero y diferencias entre el total del CFDI y
   percepciones − deducciones + otros pagos.
+- **Verificación en Intelisis** por cada XML: busca el RFC del receptor en
+  `dbo.Prov` y revisa si ya existe en `dbo.Personal`. La tabla muestra
+  **Por agregar**, **Ya existe**, **Sin proveedor**, **Sin config.** o **Error**.
+- **Actualizaciones automáticas** en la versión instalada: consulta un
+  `latest.json` público al iniciar y permite descargar e instalar la nueva
+  versión.
 - **Configuración** con tema claro/oscuro, SAT, carpeta por defecto y mapeo
-  **RFC receptor ↔ base de datos Intelisis**. **No incluye EFOS / Art. 69-B.**
+  **RFC emisor ↔ base de datos Intelisis**. **No incluye EFOS / Art. 69-B.**
 
 ---
 
@@ -47,7 +54,9 @@ paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**
 | Iconos | Lucide React |
 | Backend | Rust (async, tokio) |
 | Parsing XML | `roxmltree` |
+| SQL Server | `tiberius` |
 | HTTP | `reqwest` (rustls) |
+| Actualizaciones | `tauri-plugin-updater` |
 
 ---
 
@@ -94,6 +103,52 @@ npm run tauri:build
 
 Los artefactos quedan en `src-tauri/target/release/bundle/`.
 
+### Instalador y actualizaciones
+
+La versión instalada revisa actualizaciones al iniciar (solo en producción). El
+instalador se firma con la llave de actualización:
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY='C:\GastoNominaFlow\salidas\updater\gastominaflow.key'
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD=(Get-Content 'C:\GastoNominaFlow\salidas\updater\password.txt' -Raw).Trim()
+npm run tauri:build
+```
+
+Se generan:
+
+- Instalador NSIS `.exe`.
+- Instalador MSI.
+- Firma `.exe.sig` del instalador NSIS, que es el paquete que usa el
+  actualizador (en Tauri 2 el artefacto es el propio `.exe`).
+
+El endpoint del actualizador está en `src-tauri/tauri.conf.json`:
+
+```text
+https://github.com/plutarcoperez/GastoNominaFlow-Releases/releases/latest/download/latest.json
+```
+
+Ese endpoint debe ser **público**. El repositorio del código puede seguir
+privado; se recomienda un repositorio público separado solo para releases.
+
+Para publicar una versión nueva:
+
+1. Cambiar la versión en `package.json`, `src-tauri/tauri.conf.json` y
+   `src-tauri/Cargo.toml`.
+2. Compilar con la llave de firma.
+3. Publicar con un solo comando:
+
+```powershell
+$env:GITHUB_TOKEN='<token con permiso repo>'
+.\salidas\updater\publicar_release.ps1 -Version "x.y.z" -Notes "Qué cambió."
+```
+
+   El script genera `latest.json` sin BOM (necesario para el actualizador) y
+   sube a la release el `setup.exe`, su `.sig` y `latest.json`. Si prefieres
+   hacerlo a mano, crea la release `vx.y.z` y sube esos tres archivos.
+
+La llave privada y su contraseña están en `salidas\updater\` y **no se suben a
+git**. Si se pierden, ya no se podrán firmar actualizaciones.
+
 ---
 
 ## Uso
@@ -105,6 +160,8 @@ Los artefactos quedan en `src-tauri/target/release/bundle/`.
 4. Revisa el dashboard, filtra y ordena.
 5. Haz clic en una fila para abrir el detalle completo.
 6. ¿No tienes XML a la mano? Pulsa **Ver datos de ejemplo**.
+7. La columna **Personal** se llena después de leer los XML: consulta `Prov` y
+   `Personal` en la base que corresponde al RFC emisor.
 
 En `ejemplos/` hay tres XML de prueba (dos válidos y uno con avisos) para
 probar la lectura de carpeta sin datos reales.
@@ -161,19 +218,27 @@ Todas las variables son opcionales. El `.bat` crea `.env` automáticamente.
 | `SAT_CACHE_CANCELED_HOURS` | TTL del caché para cancelado, horas | `168` |
 | `SAT_CACHE_ERROR_HOURS` | TTL del caché para error, horas | `1` |
 | `GASTONOMINAFLOW_DB_CONFIG_FILE` | Ruta alterna del `db_config.json` | *(auto)* |
+| `SQL_SERVER_HOST` / `DB_SERVER` | Servidor SQL Server | *(vacío)* |
+| `SQL_SERVER_PORT` / `DB_PORT` | Puerto SQL Server | `1433` |
+| `SQL_SERVER_USER` / `DB_USER` | Usuario SQL | *(vacío)* |
+| `SQL_SERVER_PASS` / `DB_PASSWORD` | Contraseña SQL | *(vacío)* |
+| `SQL_SERVER_TRUST_CERT` / `DB_TRUST_CERT` | Aceptar certificado del servidor | `false` |
+| `SQL_SERVER_ENCRYPTION` / `DB_ENCRYPTION` | `required`, `off` o `not_supported` | `required` |
 
 El modo SAT y el tema también se cambian desde la **pantalla de Configuración**
 (se guardan en `localStorage`).
 
 ### Bases de datos Intelisis
 
-En **Configuración → Bases de Datos** se asocia cada **RFC receptor** con el
-**nombre de la base de datos**:
+En **Configuración → Bases de Datos** se asocia cada **RFC emisor** (la empresa
+que emite la nómina) con el **nombre de la base de datos**:
 
 ```json
 {
   "AAD131128U36": "ADATENTIK",
-  "ADE140108QI9": "INATELINK"
+  "ADE140108QI9": "DESA",
+  "AIN140424FH0": "INATELINK",
+  "GAAF690126UX9": "COPRO_N"
 }
 ```
 
@@ -199,7 +264,7 @@ GastoNominaFlow/
 │  └─ types/                 # tipos compartidos con Rust
 └─ src-tauri/                # Backend Rust
    └─ src/
-      ├─ commands/           # process_folder, parser, SAT, db_config
+      ├─ commands/           # process_folder, parser, SAT, db_config, Prov/Personal
       ├─ models/             # Nómina 1.2, validaciones
       └─ utils/              # escaneo de carpetas, caché
 ```

@@ -31,7 +31,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -44,6 +47,15 @@
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico"
       }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI4RDNFNTVFRDZGMUFEQjgKUldTNHJmSFdYdVhUdUtSbXZmUDVvL1VHcUJGdVpTWVU4WE1BNkwreXJpRlhtM0RzK0E2bll3dTgK",
+      "endpoints": [
+        "https://github.com/plutarcoperez/GastoNominaFlow-Releases/releases/latest/download/latest.json"
+      ]
     }
   }
 }
