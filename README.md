@@ -84,8 +84,14 @@ Otros modos:
 
 ```bat
 ejecutar.bat build   :: compila el instalador (NSIS/MSI)
+ejecutar.bat exe     :: compila solo el .exe y lo abre (pruebas rápidas)
 ejecutar.bat web     :: solo la interfaz web en http://localhost:1422
 ```
+
+Para pruebas rápidas también puedes usar `compilar.bat`: genera
+`salidas\GastoNominaFlow.exe` sin instalador ni firma. Es la forma más rápida de
+probar un cambio (después de la primera compilación tarda alrededor de un
+minuto).
 
 También se puede ejecutar manualmente:
 

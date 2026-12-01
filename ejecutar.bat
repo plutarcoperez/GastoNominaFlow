@@ -68,8 +68,10 @@ echo.
 
 if /I "%MODE%"=="build" (
   call npm run tauri:build
+) else if /I "%MODE%"=="exe" (
+  call "%~dp0compilar.bat" run
 ) else if /I "%MODE%"=="web" (
-  echo Abre http://localhost:1420 en el navegador.
+  echo Abre http://localhost:1422 en el navegador.
   call npm run dev
 ) else (
   call npm run tauri:dev
