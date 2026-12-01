@@ -1,7 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, FileCode2, X } from "lucide-react";
 
-import { OverallBadge, SatBadge } from "@/components/StatusBadge";
+import {
+  OverallBadge,
+  ProviderLookupBadge,
+  SatBadge,
+} from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +30,7 @@ import type { NominaCfdi, ProcessedNomina } from "@/types";
 interface NominaDetailModalProps {
   item: ProcessedNomina | null;
   onClose: () => void;
+  isSample?: boolean;
 }
 
 type TabId =
@@ -45,7 +50,11 @@ const tabs: { id: TabId; label: string }[] = [
   { id: "validaciones", label: "Validaciones" },
 ];
 
-export function NominaDetailModal({ item, onClose }: NominaDetailModalProps) {
+export function NominaDetailModal({
+  item,
+  onClose,
+  isSample,
+}: NominaDetailModalProps) {
   const [tab, setTab] = useState<TabId>("general");
 
   useEffect(() => {
@@ -126,7 +135,9 @@ export function NominaDetailModal({ item, onClose }: NominaDetailModalProps) {
 
         {/* Contenido */}
         <div className="flex-1 overflow-y-auto p-5">
-          {tab === "general" && <GeneralTab item={item} />}
+          {tab === "general" && (
+            <GeneralTab item={item} isSample={isSample} />
+          )}
           {tab === "empleado" && <EmpleadoTab nomina={nomina} />}
           {tab === "percepciones" && <PercepcionesTab nomina={nomina} />}
           {tab === "deducciones" && <DeduccionesTab nomina={nomina} />}
@@ -138,7 +149,13 @@ export function NominaDetailModal({ item, onClose }: NominaDetailModalProps) {
   );
 }
 
-function GeneralTab({ item }: { item: ProcessedNomina }) {
+function GeneralTab({
+  item,
+  isSample,
+}: {
+  item: ProcessedNomina;
+  isSample?: boolean;
+}) {
   const { nomina } = item;
   const { datos } = nomina;
   const periodo =
@@ -161,6 +178,8 @@ function GeneralTab({ item }: { item: ProcessedNomina }) {
           </ul>
         </div>
       )}
+
+      <ProviderLookupSection item={item} isSample={isSample} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <TotalCard
@@ -225,6 +244,60 @@ function GeneralTab({ item }: { item: ProcessedNomina }) {
         <DataRow label="UUID / Folio fiscal" value={nomina.uuid} mono />
         <DataRow label="Archivo" value={nomina.nombreArchivo} mono />
       </div>
+    </div>
+  );
+}
+
+function ProviderLookupSection({
+  item,
+  isSample,
+}: {
+  item: ProcessedNomina;
+  isSample?: boolean;
+}) {
+  const lookup = item.providerLookup;
+
+  const mensaje = lookup
+    ? lookup.mensaje ??
+      (lookup.estado === "por_agregar"
+        ? "El receptor existe en Prov y se agregará a Personal."
+        : lookup.estado === "ya_existe"
+          ? "El receptor ya existe en Personal."
+          : "Sin detalle adicional.")
+    : isSample
+      ? "Datos de ejemplo: no se consulta SQL."
+      : "Consultando dbo.Prov y dbo.Personal…";
+
+  return (
+    <div className="rounded-lg border border-border p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Proveedor / Personal
+          </p>
+          <p className="mt-1 text-sm">{mensaje}</p>
+        </div>
+        <ProviderLookupBadge lookup={lookup} sample={isSample} />
+      </div>
+
+      {lookup && (
+        <div className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+          <DataRow label="Base de datos" value={lookup.databaseName} mono />
+          <DataRow label="Proveedor" value={lookup.proveedor} mono />
+          <DataRow label="RFC proveedor" value={lookup.rfcProveedor} mono />
+          <DataRow label="Nombre proveedor" value={lookup.nombreProveedor} />
+          <DataRow
+            label="¿Existe en Personal?"
+            value={
+              lookup.personalExiste == null
+                ? "—"
+                : lookup.personalExiste
+                  ? "Sí"
+                  : "No"
+            }
+          />
+        </div>
+      )}
     </div>
   );
 }

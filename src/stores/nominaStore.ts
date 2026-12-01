@@ -7,6 +7,7 @@ import type {
   ParseError,
   ProcessedNomina,
   ProgressPayload,
+  ProviderLookupResult,
   SatMode,
   ScanResult,
 } from "@/types";
@@ -31,6 +32,8 @@ interface NominaState {
   setProgress: (payload: ProgressPayload) => void;
   setResult: (result: ScanResult) => void;
   updateSat: (payload: NominaValidationUpdate) => void;
+  /** Actualiza el estado de Prov/Personal de los XML ya cargados. */
+  setProviderLookups: (lookups: ProviderLookupResult[]) => void;
   setError: (message: string) => void;
   loadSample: () => void;
   reset: () => void;
@@ -89,6 +92,24 @@ export const useNominaStore = create<NominaState>((set) => ({
           : item,
       ),
     })),
+
+  setProviderLookups: (lookups) =>
+    set((state) => {
+      if (lookups.length === 0 || state.items.length === 0) return state;
+
+      const byKey = new Map<string, ProviderLookupResult>();
+      for (const lookup of lookups) {
+        byKey.set(lookup.uuid || lookup.rutaXml, lookup);
+      }
+
+      return {
+        items: state.items.map((item) => {
+          const key = item.nomina.uuid || item.nomina.rutaXml;
+          const lookup = byKey.get(key);
+          return lookup ? { ...item, providerLookup: lookup } : item;
+        }),
+      };
+    }),
 
   setError: (message) =>
     set({

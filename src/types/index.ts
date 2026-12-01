@@ -142,12 +142,41 @@ export interface SatValidation {
   esCancelable: string | null;
 }
 
+/** Estado de un receptor frente a dbo.Prov y dbo.Personal. */
+export type ProviderLookupStatus =
+  | "por_agregar"
+  | "ya_existe"
+  | "sin_proveedor"
+  | "sin_configuracion"
+  | "error";
+
+export interface ProviderLookupQuery {
+  uuid: string;
+  rutaXml: string;
+  rfcEmisor: string;
+  rfcReceptor: string;
+}
+
+export interface ProviderLookupResult {
+  uuid: string;
+  rutaXml: string;
+  estado: ProviderLookupStatus;
+  proveedor: string | null;
+  rfcProveedor: string | null;
+  nombreProveedor: string | null;
+  personalExiste: boolean | null;
+  databaseName: string | null;
+  mensaje: string | null;
+}
+
 /** Un CFDI de nómina procesado. */
 export interface ProcessedNomina {
   nomina: NominaCfdi;
   sat: SatValidation;
   overall: OverallStatus;
   warnings: string[];
+  /** Verificación en dbo.Prov / dbo.Personal (se llena después del parseo). */
+  providerLookup?: ProviderLookupResult | null;
 }
 
 export interface ParseError {

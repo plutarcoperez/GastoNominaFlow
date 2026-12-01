@@ -11,6 +11,8 @@ import type {
   FolderPreview,
   NominaValidationUpdate,
   ProgressPayload,
+  ProviderLookupQuery,
+  ProviderLookupResult,
   SatMode,
   ScanResult,
 } from "@/types";
@@ -37,6 +39,13 @@ export function processFolder(
 /** Abre un archivo (p. ej. el XML) con la aplicación predeterminada. */
 export function openFile(path: string): Promise<void> {
   return invoke("open_file", { path });
+}
+
+/** Verifica en dbo.Prov y dbo.Personal cada RFC receptor de los XML. */
+export function lookupProviders(
+  queries: ProviderLookupQuery[],
+): Promise<ProviderLookupResult[]> {
+  return invoke<ProviderLookupResult[]>("lookup_providers", { queries });
 }
 
 /** Configuración de bases de datos (RFC receptor ↔ nombre de la base). */

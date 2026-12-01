@@ -24,7 +24,7 @@ function validateDraft(rows: DbMapping[]): { ok: boolean; message: string | null
       return { ok: false, message: `La fila ${i + 1} no tiene nombre de base de datos.` };
     }
     if (!rfc) {
-      return { ok: false, message: `La fila ${i + 1} (${name}) no tiene RFC receptor.` };
+      return { ok: false, message: `La fila ${i + 1} (${name}) no tiene RFC emisor.` };
     }
     if (!isValidRfc(rfc)) {
       return {
@@ -41,8 +41,8 @@ function validateDraft(rows: DbMapping[]): { ok: boolean; message: string | null
 }
 
 /**
- * Configuración de bases de datos: mapea cada **RFC receptor** con el
- * **nombre de la base de datos Intelisis** asociada.
+ * Configuración de bases de datos: mapea cada **RFC emisor** (la empresa que
+ * emite la nómina) con el **nombre de la base de datos Intelisis** asociada.
  *
  * El mapeo se guarda en `db_config.json` y se usará en la siguiente etapa para
  * seleccionar la base donde se genera el movimiento de Gasto Nómina.
@@ -92,7 +92,7 @@ export function DatabaseSettings() {
       return;
     }
     if (!trimmedRfc) {
-      setFormError("Escribe el RFC receptor.");
+      setFormError("Escribe el RFC emisor.");
       return;
     }
     if (!isValidRfc(trimmedRfc)) {
@@ -132,10 +132,10 @@ export function DatabaseSettings() {
         Bases de Datos
       </h3>
       <p className="mb-3 text-xs text-muted-foreground">
-        Mapea el RFC receptor con el nombre de la base de datos Intelisis donde se
-        generará el movimiento de Gasto Nómina. La contraseña del servidor se
-        configura en el archivo <span className="font-mono">.env</span>. El mapeo
-        se guarda en <span className="font-mono">db_config.json</span>.
+        Mapea el RFC emisor (la empresa que emite la nómina) con el nombre de la
+        base de datos Intelisis. La contraseña del servidor se configura en el
+        archivo <span className="font-mono">.env</span>. El mapeo se guarda en{" "}
+        <span className="font-mono">db_config.json</span>.
       </p>
 
       {!isTauri && (
@@ -161,7 +161,7 @@ export function DatabaseSettings() {
           />
           <Input
             value={rfc}
-            placeholder="RFC receptor (p. ej. XAXX010101000)"
+            placeholder="RFC emisor (p. ej. AAD131128U36)"
             disabled={!isTauri}
             onChange={(e) => {
               setRfc(e.target.value.toUpperCase());
@@ -192,7 +192,7 @@ export function DatabaseSettings() {
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
                 <th className="px-3 py-2 font-medium">Nombre de la Base de Datos</th>
-                <th className="px-3 py-2 font-medium">RFC Receptor</th>
+                <th className="px-3 py-2 font-medium">RFC Emisor</th>
                 <th className="w-12 px-3 py-2" />
               </tr>
             </thead>
@@ -213,7 +213,7 @@ export function DatabaseSettings() {
                     <td className="px-3 py-2">
                       <Input
                         value={entry.rfc_receptor}
-                        placeholder="XAXX010101000"
+                        placeholder="AAD131128U36"
                         aria-invalid={invalid}
                         disabled={!isTauri}
                         onChange={(e) =>

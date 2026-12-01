@@ -2,6 +2,7 @@
 
 pub mod db_config;
 pub mod nomina_parser;
+pub mod provider_lookup;
 pub mod sat_validator;
 
 use std::path::PathBuf;

@@ -102,6 +102,47 @@ pub struct ScanResult {
     pub sat_mode: String,
 }
 
+/// Consulta para verificar si un receptor existe en dbo.Prov y dbo.Personal.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderQuery {
+    pub uuid: String,
+    pub ruta_xml: String,
+    pub rfc_emisor: String,
+    pub rfc_receptor: String,
+}
+
+/// Estado visual de un XML frente a Prov/Personal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderEstado {
+    /// El receptor existe en Prov y todavía no está en Personal.
+    PorAgregar,
+    /// El receptor existe en Prov y ya está en Personal.
+    YaExiste,
+    /// El receptor no existe en Prov.
+    SinProveedor,
+    /// No hay base de datos o conexión SQL configurada.
+    SinConfiguracion,
+    /// Falló la consulta a SQL Server.
+    Error,
+}
+
+/// Resultado de la verificación de un XML.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderLookup {
+    pub uuid: String,
+    pub ruta_xml: String,
+    pub estado: ProviderEstado,
+    pub proveedor: Option<String>,
+    pub rfc_proveedor: Option<String>,
+    pub nombre_proveedor: Option<String>,
+    pub personal_existe: Option<bool>,
+    pub database_name: Option<String>,
+    pub mensaje: Option<String>,
+}
+
 /// Vista previa de una carpeta antes de procesarla.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

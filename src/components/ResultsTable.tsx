@@ -7,7 +7,11 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-import { OverallBadge, SatBadge } from "@/components/StatusBadge";
+import {
+  OverallBadge,
+  ProviderLookupBadge,
+  SatBadge,
+} from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { abbreviate, formatCurrency, formatDate, tipoNominaLabel } from "@/lib/format";
@@ -23,10 +27,12 @@ interface ResultsTableProps {
   onSelect: (item: ProcessedNomina) => void;
   onReveal: (path: string) => void;
   onOpenFile: (path: string) => void;
+  /** En datos de ejemplo no se consulta Prov/Personal. */
+  isSample?: boolean;
 }
 
 interface Column {
-  key: SortKey | "tipo" | "acciones";
+  key: SortKey | "tipo" | "personal" | "acciones";
   label: string;
   sortable: boolean;
   className?: string;
@@ -37,6 +43,7 @@ const columns: Column[] = [
   { key: "uuid", label: "Folio Fiscal (UUID)", sortable: true, className: "w-[230px]" },
   { key: "empleado", label: "Empleado", sortable: true },
   { key: "empresa", label: "Empresa", sortable: true },
+  { key: "personal", label: "Personal", sortable: false, className: "w-[140px]" },
   { key: "tipo", label: "Tipo", sortable: false, className: "w-[105px]" },
   { key: "fechaPago", label: "Fecha pago", sortable: true, className: "w-[115px]" },
   { key: "percepciones", label: "Percepciones", sortable: true, className: "w-[130px] text-right" },
@@ -54,6 +61,7 @@ export function ResultsTable({
   onSelect,
   onReveal,
   onOpenFile,
+  isSample,
 }: ResultsTableProps) {
   if (items.length === 0) {
     return (
@@ -163,6 +171,12 @@ export function ResultsTable({
                     <div className="font-mono text-xs text-muted-foreground">
                       {nomina.emisor.rfc}
                     </div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <ProviderLookupBadge
+                      lookup={item.providerLookup}
+                      sample={isSample}
+                    />
                   </td>
                   <td className="px-3 py-2.5">
                     <Badge variant="outline">{tipo || "—"}</Badge>

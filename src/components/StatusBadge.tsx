@@ -3,15 +3,25 @@ import {
   Ban,
   CheckCircle2,
   Clock3,
+  Database,
+  Loader2,
   SearchX,
   ShieldAlert,
   ShieldCheck,
+  UserCheck,
+  UserPlus,
+  UserX,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { OverallStatus, SatStatus } from "@/types";
+import type {
+  OverallStatus,
+  ProviderLookupResult,
+  ProviderLookupStatus,
+  SatStatus,
+} from "@/types";
 
 const overallConfig: Record<
   OverallStatus,
@@ -75,6 +85,92 @@ export function SatBadge({
   const config = satConfig[status];
   return (
     <Badge variant={config.variant} className={cn("gap-1", className)}>
+      {config.icon}
+      {config.label}
+    </Badge>
+  );
+}
+
+const providerConfig: Record<
+  ProviderLookupStatus,
+  {
+    label: string;
+    variant: "info" | "success" | "warning" | "danger" | "muted";
+    icon: ReactNode;
+  }
+> = {
+  por_agregar: {
+    label: "Por agregar",
+    variant: "info",
+    icon: <UserPlus className="size-3" />,
+  },
+  ya_existe: {
+    label: "Ya existe",
+    variant: "success",
+    icon: <UserCheck className="size-3" />,
+  },
+  sin_proveedor: {
+    label: "Sin proveedor",
+    variant: "warning",
+    icon: <UserX className="size-3" />,
+  },
+  sin_configuracion: {
+    label: "Sin config.",
+    variant: "muted",
+    icon: <Database className="size-3" />,
+  },
+  error: {
+    label: "Error",
+    variant: "danger",
+    icon: <AlertTriangle className="size-3" />,
+  },
+};
+
+export function ProviderLookupBadge({
+  lookup,
+  sample,
+  className,
+}: {
+  lookup?: ProviderLookupResult | null;
+  /** En datos de ejemplo no se consulta SQL. */
+  sample?: boolean;
+  className?: string;
+}) {
+  if (!lookup) {
+    if (sample) {
+      return (
+        <Badge variant="outline" className={cn("gap-1", className)}>
+          <Database className="size-3" />
+          Ejemplo
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="muted" className={cn("gap-1", className)}>
+        <Loader2 className="size-3 animate-spin" />
+        Buscando…
+      </Badge>
+    );
+  }
+
+  const config = providerConfig[lookup.estado];
+  const title = [
+    lookup.proveedor ? `Proveedor: ${lookup.proveedor}` : null,
+    lookup.nombreProveedor
+      ? `Nombre: ${lookup.nombreProveedor}`
+      : null,
+    lookup.databaseName ? `BD: ${lookup.databaseName}` : null,
+    lookup.mensaje,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <Badge
+      variant={config.variant}
+      className={cn("gap-1", className)}
+      title={title || undefined}
+    >
       {config.icon}
       {config.label}
     </Badge>

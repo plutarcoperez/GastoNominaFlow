@@ -193,6 +193,7 @@ export function App() {
                   onSelect={setSelected}
                   onReveal={handleReveal}
                   onOpenFile={handleOpenFile}
+                  isSample={isSample}
                 />
               </div>
             </>
@@ -225,7 +226,11 @@ export function App() {
         </div>
       </main>
 
-      <NominaDetailModal item={selected} onClose={() => setSelected(null)} />
+      <NominaDetailModal
+        item={selected}
+        onClose={() => setSelected(null)}
+        isSample={isSample}
+      />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );

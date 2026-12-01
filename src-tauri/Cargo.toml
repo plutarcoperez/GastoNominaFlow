@@ -29,7 +29,11 @@ roxmltree = "0.20"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 
 # Runtime asíncrono (Tauri ya depende de tokio)
-tokio = { version = "1", features = ["time", "sync", "macros"] }
+tokio = { version = "1", features = ["time", "sync", "macros", "net"] }
+
+# Cliente nativo de SQL Server (TDS) para consultar Prov/Personal.
+tiberius = "0.13"
+tokio-util = { version = "0.7", features = ["compat"] }
 
 chrono = { version = "0.4", features = ["serde"] }
 regex = "1"

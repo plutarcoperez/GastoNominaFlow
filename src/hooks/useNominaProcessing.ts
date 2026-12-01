@@ -3,6 +3,7 @@ import { useCallback, useEffect } from "react";
 import {
   getFolderPreview,
   isTauri,
+  lookupProviders,
   onNominaValidationUpdate,
   onProcessProgress,
   pickFolder,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/tauri";
 import { useNominaStore } from "@/stores/nominaStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import type { ProviderLookupResult } from "@/types";
 
 /** Orquesta el flujo drag & drop -> parseo -> tabla. */
 export function useNominaProcessing() {
@@ -19,6 +21,7 @@ export function useNominaProcessing() {
   const setProgress = useNominaStore((s) => s.setProgress);
   const setResult = useNominaStore((s) => s.setResult);
   const updateSat = useNominaStore((s) => s.updateSat);
+  const setProviderLookups = useNominaStore((s) => s.setProviderLookups);
   const setError = useNominaStore((s) => s.setError);
   const loadSample = useNominaStore((s) => s.loadSample);
 
@@ -55,11 +58,49 @@ export function useNominaProcessing() {
         if (preview) setPreview(preview);
         const result = await processFolder(folder, satMode);
         setResult(result);
+
+        // La verificación en Prov/Personal se hace después de mostrar la
+        // tabla, para no retrasar la lectura de los XML.
+        const queries = result.items.map((item) => ({
+          uuid: item.nomina.uuid,
+          rutaXml: item.nomina.rutaXml,
+          rfcEmisor: item.nomina.emisor.rfc,
+          rfcReceptor: item.nomina.receptor.rfc,
+        }));
+
+        if (queries.length > 0) {
+          try {
+            const lookups = await lookupProviders(queries);
+            setProviderLookups(lookups);
+          } catch (error) {
+            const mensaje =
+              error instanceof Error ? error.message : String(error);
+            const errores: ProviderLookupResult[] = queries.map((query) => ({
+              uuid: query.uuid,
+              rutaXml: query.rutaXml,
+              estado: "error",
+              proveedor: null,
+              rfcProveedor: null,
+              nombreProveedor: null,
+              personalExiste: null,
+              databaseName: null,
+              mensaje,
+            }));
+            setProviderLookups(errores);
+          }
+        }
       } catch (error) {
         setError(error instanceof Error ? error.message : String(error));
       }
     },
-    [satMode, setProcessing, setPreview, setResult, setError],
+    [
+      satMode,
+      setProcessing,
+      setPreview,
+      setResult,
+      setProviderLookups,
+      setError,
+    ],
   );
 
   const selectAndProcess = useCallback(async () => {

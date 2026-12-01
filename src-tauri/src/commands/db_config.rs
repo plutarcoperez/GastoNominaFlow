@@ -83,6 +83,11 @@ impl DbConfigStore {
         }
     }
 
+    /// Nombre de la base de datos asociada a un RFC emisor.
+    pub fn database_name_for_rfc(&self, rfc: &str) -> Option<String> {
+        self.map.get(&rfc.trim().to_uppercase()).cloned()
+    }
+
     /// Construye la vista que consume el frontend.
     pub fn catalog(&self) -> DbConfig {
         DbConfig {
@@ -254,6 +259,19 @@ mod tests {
         assert_eq!(map.get("ADE140108QI9").map(String::as_str), Some("INATELINK"));
         assert_eq!(map.get("AAD131128U36").map(String::as_str), Some("ADATENTIK"));
         assert_eq!(map.keys().next().map(String::as_str), Some("AAD131128U36"));
+    }
+
+    #[test]
+    fn resuelve_base_de_datos_por_rfc_emisor() {
+        let store = DbConfigStore {
+            map: normalize_entries(vec![entry("aad131128u36", "adatentik")]),
+            source_path: None,
+        };
+        assert_eq!(
+            store.database_name_for_rfc(" AAD131128U36 ").as_deref(),
+            Some("ADATENTIK")
+        );
+        assert!(store.database_name_for_rfc("OTRO").is_none());
     }
 
     #[test]
