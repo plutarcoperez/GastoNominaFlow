@@ -72,6 +72,7 @@ export function MovementsPreview({
   const [inserting, setInserting] = useState(false);
   const [insertResults, setInsertResults] = useState<MovementInsertResult[] | null>(null);
   const [insertError, setInsertError] = useState<string | null>(null);
+  const [todoProcesado, setTodoProcesado] = useState(false);
   const generacionMode = useSettingsStore((s) => s.generacionMode);
   const markProcessed = useNominaStore((s) => s.markProcessed);
 
@@ -80,10 +81,14 @@ export function MovementsPreview({
   useEffect(() => {
     if (!open) return;
 
-    if (isSample || items.length === 0) {
+    // Los XML ya procesados en Intelisis no entran a la simulación.
+    const pendientes = items.filter((item) => !item.providerLookup?.procesado);
+
+    if (isSample || pendientes.length === 0) {
       setPlans([]);
       setError(null);
       setLoading(false);
+      setTodoProcesado(!isSample && items.length > 0);
       return;
     }
 
@@ -95,15 +100,19 @@ export function MovementsPreview({
     setInserting(false);
     setInsertResults(null);
     setInsertError(null);
+    setTodoProcesado(false);
 
     previewMovements(
-      items.map((item) => ({
+      pendientes.map((item) => ({
         uuid: item.nomina.uuid,
         rutaXml: item.nomina.rutaXml,
       })),
     )
       .then((result) => {
-        if (!cancelled) setPlans(result);
+        if (!cancelled) {
+          // Refuerzo: si el backend devuelve alguno ya procesado, no se muestra.
+          setPlans(result.filter((plan) => plan.estado !== "ya_procesado"));
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -173,11 +182,10 @@ export function MovementsPreview({
         if (insertados.length > 0) {
           markProcessed(insertados);
           setPlans((prev) =>
-            prev.map((plan) =>
-              insertados.includes(plan.uuid)
-                ? { ...plan, estado: "ya_procesado", movimientos: [] }
-                : plan,
-            ),
+            prev.filter((plan) => !insertados.includes(plan.uuid)),
+          );
+          setSelectedUuid((actual) =>
+            actual && insertados.includes(actual) ? null : actual,
           );
         }
       }
@@ -234,9 +242,14 @@ export function MovementsPreview({
                 <p className="mt-0.5 whitespace-pre-line">{error}</p>
               </div>
             </div>
+          ) : todoProcesado ? (
+            <div className="rounded-lg border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+              Todas las nóminas de esta carpeta ya están procesadas en Intelisis.
+              No hay nada pendiente por simular.
+            </div>
           ) : plans.length === 0 ? (
             <div className="rounded-lg border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
-              No hay nóminas para simular.
+              No hay nóminas pendientes por simular.
             </div>
           ) : (
             <div className="flex flex-col gap-5">
