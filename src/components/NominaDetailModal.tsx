@@ -259,9 +259,11 @@ function ProviderLookupSection({
 
   const mensaje = lookup
     ? lookup.mensaje ??
-      (lookup.estado === "por_agregar"
-        ? "El RFC del receptor existe en dbo.Prov."
-        : "Sin detalle adicional.")
+      (lookup.sinProyecto
+        ? "El RFC existe en Prov, pero no tiene proyecto asignado."
+        : lookup.estado === "por_agregar"
+          ? "El RFC del receptor existe en dbo.Prov."
+          : "Sin detalle adicional.")
     : isSample
       ? "Datos de ejemplo: no se consulta SQL."
       : "Consultando dbo.Prov…";
@@ -275,7 +277,14 @@ function ProviderLookupSection({
           </p>
           <p className="mt-1 text-sm">{mensaje}</p>
         </div>
-        <ProviderLookupBadge lookup={lookup} sample={isSample} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ProviderLookupBadge lookup={lookup} sample={isSample} />
+          {lookup?.sinProyecto &&
+            lookup.estado !== "sin_configuracion" &&
+            lookup.estado !== "error" && (
+              <Badge variant="warning">Sin proyecto</Badge>
+            )}
+        </div>
       </div>
 
       {lookup && (
@@ -284,6 +293,13 @@ function ProviderLookupSection({
           <DataRow label="Proveedor" value={lookup.proveedor} mono />
           <DataRow label="RFC proveedor" value={lookup.rfcProveedor} mono />
           <DataRow label="Nombre proveedor" value={lookup.nombreProveedor} />
+          <DataRow
+            label="Proyecto"
+            value={
+              lookup.proyecto ??
+              (lookup.sinProyecto ? "Sin proyecto asignado" : null)
+            }
+          />
         </div>
       )}
     </div>

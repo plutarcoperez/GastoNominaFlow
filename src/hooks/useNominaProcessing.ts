@@ -82,6 +82,8 @@ export function useNominaProcessing() {
               proveedor: null,
               rfcProveedor: null,
               nombreProveedor: null,
+              proyecto: null,
+              sinProyecto: false,
               databaseName: null,
               mensaje,
             }));

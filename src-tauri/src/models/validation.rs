@@ -136,6 +136,10 @@ pub struct ProviderLookup {
     pub proveedor: Option<String>,
     pub rfc_proveedor: Option<String>,
     pub nombre_proveedor: Option<String>,
+    /// Proyecto asignado en `Prov.Proyecto` (si tiene).
+    pub proyecto: Option<String>,
+    /// El proveedor existe pero no tiene proyecto en `Prov` ni en `ProvPoyecto`.
+    pub sin_proyecto: bool,
     pub database_name: Option<String>,
     pub mensaje: Option<String>,
 }

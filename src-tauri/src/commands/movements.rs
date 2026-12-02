@@ -215,6 +215,7 @@ pub async fn preview_movements(
                         "No hay base de datos configurada para el RFC emisor '{}'.",
                         nomina.emisor.rfc
                     ),
+                    Some(&nomina),
                 )),
             },
             Err(message) => plans.push(error_plan(
@@ -222,6 +223,7 @@ pub async fn preview_movements(
                 None,
                 MovementStatus::Error,
                 message,
+                None,
             )),
         }
     }
@@ -230,12 +232,13 @@ pub async fn preview_movements(
 
     for (database, group) in by_db {
         if !config.is_configured() {
-            for (query, _) in group {
+            for (query, nomina) in group {
                 plans.push(error_plan(
                     query,
                     Some(database.clone()),
                     MovementStatus::SinConfiguracion,
                     "No hay conexión SQL configurada en el .env.".to_string(),
+                    Some(&nomina),
                 ));
             }
             continue;
@@ -244,12 +247,13 @@ pub async fn preview_movements(
         let mut client = match connect(&config, &database).await {
             Ok(client) => client,
             Err(error) => {
-                for (query, _) in group {
+                for (query, nomina) in group {
                     plans.push(error_plan(
                         query,
                         Some(database.clone()),
                         MovementStatus::Error,
                         error.clone(),
+                        Some(&nomina),
                     ));
                 }
                 continue;
@@ -268,12 +272,13 @@ pub async fn preview_movements(
                 }
             }
             Err(error) => {
-                for (query, _) in group {
+                for (query, nomina) in group {
                     plans.push(error_plan(
                         query,
                         Some(database.clone()),
                         MovementStatus::Error,
                         error.clone(),
+                        Some(&nomina),
                     ));
                 }
             }
@@ -1031,17 +1036,24 @@ fn error_plan(
     database: Option<String>,
     estado: MovementStatus,
     mensaje: String,
+    nomina: Option<&Nomina>,
 ) -> MovementPlan {
     MovementPlan {
         uuid: query.uuid,
         ruta_xml: query.ruta_xml,
-        archivo: String::new(),
+        archivo: nomina
+            .map(|n| n.nombre_archivo.clone())
+            .unwrap_or_default(),
         database_name: database,
-        empleado: String::new(),
-        rfc: String::new(),
+        empleado: nomina
+            .map(|n| n.receptor.nombre.trim().to_string())
+            .unwrap_or_default(),
+        rfc: nomina
+            .map(|n| n.receptor.rfc.trim().to_uppercase())
+            .unwrap_or_default(),
         estado,
         mensaje: Some(mensaje),
-        es_finiquito: false,
+        es_finiquito: nomina.map(is_finiquito).unwrap_or(false),
         avisos: Vec::new(),
         proveedor: None,
         personal: None,

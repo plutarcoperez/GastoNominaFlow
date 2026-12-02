@@ -4,7 +4,7 @@
 //! proveedor en la base de datos que corresponde al RFC emisor. Si existe, el
 //! empleado se puede agregar a `Personal`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use tauri::State;
@@ -117,10 +117,12 @@ pub(crate) async fn connect(config: &SqlConfig, database: &str) -> Result<SqlCli
 }
 
 /// Lee los proveedores de la base indicada, indexados por RFC.
-async fn load_providers(client: &mut SqlClient) -> Result<HashMap<String, (String, String)>, String> {
+type ProviderRow = (String, String, Option<String>);
+
+async fn load_providers(client: &mut SqlClient) -> Result<HashMap<String, ProviderRow>, String> {
     let stream = client
         .simple_query(
-            "SELECT Proveedor, RFC, Nombre \
+            "SELECT Proveedor, RFC, Nombre, Proyecto \
              FROM dbo.Prov \
              ORDER BY Proveedor",
         )
@@ -132,7 +134,7 @@ async fn load_providers(client: &mut SqlClient) -> Result<HashMap<String, (Strin
         .await
         .map_err(|e| format!("Error leyendo dbo.Prov: {e}"))?;
 
-    let mut by_rfc: HashMap<String, (String, String)> = HashMap::new();
+    let mut by_rfc: HashMap<String, ProviderRow> = HashMap::new();
     for row in rows {
         let Some(rfc) = row.get::<&str, _>("RFC") else {
             continue;
@@ -151,10 +153,61 @@ async fn load_providers(client: &mut SqlClient) -> Result<HashMap<String, (Strin
             .unwrap_or_default()
             .trim()
             .to_string();
-        by_rfc.insert(key, (proveedor, nombre));
+        let proyecto = row
+            .get::<&str, _>("Proyecto")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        by_rfc.insert(key, (proveedor, nombre, proyecto));
     }
 
     Ok(by_rfc)
+}
+
+/// Claves de proveedor con al menos un proyecto en `ProvPoyecto`.
+///
+/// La tabla no existe en todas las bases, por eso se comprueba antes.
+async fn load_proyectos(client: &mut SqlClient) -> Result<HashSet<String>, String> {
+    let stream = client
+        .simple_query(
+            "SELECT CASE WHEN OBJECT_ID('dbo.ProvPoyecto') IS NULL THEN 0 ELSE 1 END AS Existe",
+        )
+        .await
+        .map_err(|e| format!("Error consultando ProvPoyecto: {e}"))?;
+
+    let rows = stream
+        .into_first_result()
+        .await
+        .map_err(|e| format!("Error leyendo ProvPoyecto: {e}"))?;
+
+    let existe = rows
+        .first()
+        .and_then(|row| row.get::<i32, _>("Existe"))
+        .unwrap_or(0);
+    if existe == 0 {
+        return Ok(HashSet::new());
+    }
+
+    let stream = client
+        .simple_query("SELECT Proveedor FROM dbo.ProvPoyecto")
+        .await
+        .map_err(|e| format!("Error consultando dbo.ProvPoyecto: {e}"))?;
+
+    let rows = stream
+        .into_first_result()
+        .await
+        .map_err(|e| format!("Error leyendo dbo.ProvPoyecto: {e}"))?;
+
+    let mut claves = HashSet::new();
+    for row in rows {
+        if let Some(clave) = row.get::<&str, _>("Proveedor") {
+            let clave = clave.trim();
+            if !clave.is_empty() {
+                claves.insert(clave.to_string());
+            }
+        }
+    }
+
+    Ok(claves)
 }
 
 fn sin_configuracion(query: ProviderQuery, database: Option<String>, mensaje: &str) -> ProviderLookup {
@@ -165,6 +218,8 @@ fn sin_configuracion(query: ProviderQuery, database: Option<String>, mensaje: &s
         proveedor: None,
         rfc_proveedor: None,
         nombre_proveedor: None,
+        proyecto: None,
+        sin_proyecto: false,
         database_name: database,
         mensaje: Some(mensaje.to_string()),
     }
@@ -178,6 +233,8 @@ fn error_lookup(query: ProviderQuery, database: Option<String>, mensaje: String)
         proveedor: None,
         rfc_proveedor: None,
         nombre_proveedor: None,
+        proyecto: None,
+        sin_proyecto: false,
         database_name: database,
         mensaje: Some(mensaje),
     }
@@ -235,10 +292,13 @@ pub async fn lookup_providers(
         match connect(&config, &database).await {
             Ok(mut client) => match load_providers(&mut client).await {
                 Ok(by_rfc) => {
+                    let con_proyecto = load_proyectos(&mut client).await.unwrap_or_default();
                     for query in group {
                         let rfc = query.rfc_receptor.trim().to_uppercase();
                         match by_rfc.get(&rfc) {
-                            Some((proveedor, nombre)) => {
+                            Some((proveedor, nombre, proyecto)) => {
+                                let tiene_proyecto =
+                                    proyecto.is_some() || con_proyecto.contains(proveedor);
                                 results.push(ProviderLookup {
                                     uuid: query.uuid,
                                     ruta_xml: query.ruta_xml,
@@ -246,13 +306,15 @@ pub async fn lookup_providers(
                                     proveedor: Some(proveedor.clone()),
                                     rfc_proveedor: Some(rfc),
                                     nombre_proveedor: Some(nombre.clone()),
+                                    proyecto: proyecto.clone(),
+                                    sin_proyecto: !tiene_proyecto,
                                     database_name: Some(database.clone()),
                                     mensaje: None,
                                 });
                             }
                             None => {
                                 let mensaje = format!(
-                                    "No se encontró el RFC {rfc} en dbo.Prov (Tipo='Proveedor')."
+                                    "No se encontró el RFC {rfc} en dbo.Prov."
                                 );
                                 results.push(ProviderLookup {
                                     uuid: query.uuid,
@@ -261,6 +323,8 @@ pub async fn lookup_providers(
                                     proveedor: None,
                                     rfc_proveedor: None,
                                     nombre_proveedor: None,
+                                    proyecto: None,
+                                    sin_proyecto: true,
                                     database_name: Some(database.clone()),
                                     mensaje: Some(mensaje),
                                 });

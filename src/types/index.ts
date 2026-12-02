@@ -163,6 +163,8 @@ export interface ProviderLookupResult {
   proveedor: string | null;
   rfcProveedor: string | null;
   nombreProveedor: string | null;
+  proyecto: string | null;
+  sinProyecto: boolean;
   databaseName: string | null;
   mensaje: string | null;
 }

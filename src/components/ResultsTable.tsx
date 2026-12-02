@@ -173,10 +173,19 @@ export function ResultsTable({
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
-                    <ProviderLookupBadge
-                      lookup={item.providerLookup}
-                      sample={isSample}
-                    />
+                    <div className="flex flex-wrap items-center gap-1">
+                      <ProviderLookupBadge
+                        lookup={item.providerLookup}
+                        sample={isSample}
+                      />
+                      {item.providerLookup?.sinProyecto &&
+                        item.providerLookup.estado !== "sin_configuracion" &&
+                        item.providerLookup.estado !== "error" && (
+                          <Badge variant="warning" title="No tiene proyecto en Prov ni en ProvPoyecto">
+                            Sin proyecto
+                          </Badge>
+                        )}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <Badge variant="outline">{tipo || "—"}</Badge>
