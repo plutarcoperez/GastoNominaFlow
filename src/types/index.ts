@@ -165,6 +165,7 @@ export interface ProviderLookupResult {
   nombreProveedor: string | null;
   proyecto: string | null;
   sinProyecto: boolean;
+  procesado: boolean;
   databaseName: string | null;
   mensaje: string | null;
 }

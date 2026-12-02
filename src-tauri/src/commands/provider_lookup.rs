@@ -210,6 +210,51 @@ async fn load_proyectos(client: &mut SqlClient) -> Result<HashSet<String>, Strin
     Ok(claves)
 }
 
+/// UUIDs ya procesados en la tabla de control (si existe).
+async fn load_procesados(client: &mut SqlClient) -> Result<HashSet<String>, String> {
+    let stream = client
+        .simple_query(
+            "SELECT CASE WHEN OBJECT_ID('dbo.GastoNominaXML') IS NULL THEN 0 ELSE 1 END AS Existe",
+        )
+        .await
+        .map_err(|e| format!("Error consultando GastoNominaXML: {e}"))?;
+
+    let rows = stream
+        .into_first_result()
+        .await
+        .map_err(|e| format!("Error leyendo GastoNominaXML: {e}"))?;
+
+    let existe = rows
+        .first()
+        .and_then(|row| row.get::<i32, _>("Existe"))
+        .unwrap_or(0);
+    if existe == 0 {
+        return Ok(HashSet::new());
+    }
+
+    let stream = client
+        .simple_query("SELECT UUID FROM dbo.GastoNominaXML")
+        .await
+        .map_err(|e| format!("Error consultando GastoNominaXML: {e}"))?;
+
+    let rows = stream
+        .into_first_result()
+        .await
+        .map_err(|e| format!("Error leyendo GastoNominaXML: {e}"))?;
+
+    let mut procesados = HashSet::new();
+    for row in rows {
+        if let Some(uuid) = row.get::<&str, _>("UUID") {
+            let uuid = uuid.trim().to_uppercase();
+            if !uuid.is_empty() {
+                procesados.insert(uuid);
+            }
+        }
+    }
+
+    Ok(procesados)
+}
+
 fn sin_configuracion(query: ProviderQuery, database: Option<String>, mensaje: &str) -> ProviderLookup {
     ProviderLookup {
         uuid: query.uuid,
@@ -220,6 +265,7 @@ fn sin_configuracion(query: ProviderQuery, database: Option<String>, mensaje: &s
         nombre_proveedor: None,
         proyecto: None,
         sin_proyecto: false,
+        procesado: false,
         database_name: database,
         mensaje: Some(mensaje.to_string()),
     }
@@ -235,6 +281,7 @@ fn error_lookup(query: ProviderQuery, database: Option<String>, mensaje: String)
         nombre_proveedor: None,
         proyecto: None,
         sin_proyecto: false,
+        procesado: false,
         database_name: database,
         mensaje: Some(mensaje),
     }
@@ -293,8 +340,11 @@ pub async fn lookup_providers(
             Ok(mut client) => match load_providers(&mut client).await {
                 Ok(by_rfc) => {
                     let con_proyecto = load_proyectos(&mut client).await.unwrap_or_default();
+                    let procesados = load_procesados(&mut client).await.unwrap_or_default();
                     for query in group {
                         let rfc = query.rfc_receptor.trim().to_uppercase();
+                        let procesado = procesados
+                            .contains(&query.uuid.trim().to_uppercase());
                         match by_rfc.get(&rfc) {
                             Some((proveedor, nombre, proyecto)) => {
                                 let tiene_proyecto =
@@ -308,6 +358,7 @@ pub async fn lookup_providers(
                                     nombre_proveedor: Some(nombre.clone()),
                                     proyecto: proyecto.clone(),
                                     sin_proyecto: !tiene_proyecto,
+                                    procesado,
                                     database_name: Some(database.clone()),
                                     mensaje: None,
                                 });
@@ -325,6 +376,7 @@ pub async fn lookup_providers(
                                     nombre_proveedor: None,
                                     proyecto: None,
                                     sin_proyecto: true,
+                                    procesado,
                                     database_name: Some(database.clone()),
                                     mensaje: Some(mensaje),
                                 });

@@ -279,6 +279,7 @@ function ProviderLookupSection({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ProviderLookupBadge lookup={lookup} sample={isSample} />
+          {lookup?.procesado && <Badge variant="success">Procesado</Badge>}
           {lookup?.sinProyecto &&
             lookup.estado !== "sin_configuracion" &&
             lookup.estado !== "error" && (
@@ -299,6 +300,10 @@ function ProviderLookupSection({
               lookup.proyecto ??
               (lookup.sinProyecto ? "Sin proyecto asignado" : null)
             }
+          />
+          <DataRow
+            label="Procesado en Intelisis"
+            value={lookup.procesado ? "Sí" : "No"}
           />
         </div>
       )}

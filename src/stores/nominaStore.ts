@@ -34,6 +34,8 @@ interface NominaState {
   updateSat: (payload: NominaValidationUpdate) => void;
   /** Actualiza el estado de Prov de los XML ya cargados. */
   setProviderLookups: (lookups: ProviderLookupResult[]) => void;
+  /** Marca como procesados los UUID insertados en Intelisis. */
+  markProcessed: (uuids: string[]) => void;
   setError: (message: string) => void;
   loadSample: () => void;
   reset: () => void;
@@ -108,6 +110,24 @@ export const useNominaStore = create<NominaState>((set) => ({
           const lookup = byKey.get(key);
           return lookup ? { ...item, providerLookup: lookup } : item;
         }),
+      };
+    }),
+
+  markProcessed: (uuids) =>
+    set((state) => {
+      if (uuids.length === 0 || state.items.length === 0) return state;
+      const destino = new Set(uuids.map((uuid) => uuid.trim().toUpperCase()));
+      return {
+        items: state.items.map((item) =>
+          destino.has(item.nomina.uuid.trim().toUpperCase())
+            ? {
+                ...item,
+                providerLookup: item.providerLookup
+                  ? { ...item.providerLookup, procesado: true }
+                  : item.providerLookup,
+              }
+            : item,
+        ),
       };
     }),
 

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { generateMovements, previewMovements } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
+import { useNominaStore } from "@/stores/nominaStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type {
   MovementInsertResult,
@@ -72,6 +73,7 @@ export function MovementsPreview({
   const [insertResults, setInsertResults] = useState<MovementInsertResult[] | null>(null);
   const [insertError, setInsertError] = useState<string | null>(null);
   const generacionMode = useSettingsStore((s) => s.generacionMode);
+  const markProcessed = useNominaStore((s) => s.markProcessed);
 
   // Solo se recalcula al abrir; las validaciones SAT en segundo plano no deben
   // disparar otra simulación.
@@ -163,6 +165,22 @@ export function MovementsPreview({
       );
       setInsertResults(result);
       setConfirming(false);
+
+      if (commit) {
+        const insertados = result
+          .filter((row) => row.estado === "insertado")
+          .map((row) => row.uuid);
+        if (insertados.length > 0) {
+          markProcessed(insertados);
+          setPlans((prev) =>
+            prev.map((plan) =>
+              insertados.includes(plan.uuid)
+                ? { ...plan, estado: "ya_procesado", movimientos: [] }
+                : plan,
+            ),
+          );
+        }
+      }
     } catch (err) {
       setInsertError(err instanceof Error ? err.message : String(err));
     } finally {

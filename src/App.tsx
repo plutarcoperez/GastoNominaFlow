@@ -98,6 +98,7 @@ export function App() {
 
   const showResults = status === "done" && items.length > 0;
   const pendientesSat = items.filter((item) => item.sat.status === "pendiente").length;
+  const procesados = items.filter((item) => item.providerLookup?.procesado).length;
 
   return (
     <div className="flex h-full flex-col">
@@ -132,6 +133,7 @@ export function App() {
                   <p className="text-xs text-muted-foreground">
                     {items.length} nóminas procesadas
                     {durationMs != null && ` · ${formatDuration(durationMs)}`}
+                    {procesados > 0 && ` · ${procesados} en Intelisis`}
                     {pendientesSat > 0 && ` · ${pendientesSat} validando SAT…`}
                   </p>
                 </div>

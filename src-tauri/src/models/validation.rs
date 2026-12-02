@@ -140,6 +140,8 @@ pub struct ProviderLookup {
     pub proyecto: Option<String>,
     /// El proveedor existe pero no tiene proyecto en `Prov` ni en `ProvPoyecto`.
     pub sin_proyecto: bool,
+    /// El UUID ya está registrado en la tabla de control `GastoNominaXML`.
+    pub procesado: bool,
     pub database_name: Option<String>,
     pub mensaje: Option<String>,
 }
