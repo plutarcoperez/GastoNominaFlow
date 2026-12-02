@@ -95,6 +95,7 @@ pub fn run() {
             commands::db_config::reload_db_config,
             commands::provider_lookup::lookup_providers,
             commands::movements::preview_movements,
+            commands::movements::generate_movements,
             commands::sat_validator::validate_nomina_with_sat,
         ])
         .run(tauri::generate_context!())

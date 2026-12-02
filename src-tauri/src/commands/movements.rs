@@ -1073,6 +1073,474 @@ fn error_plan(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Inserción real (o simulada con rollback) de los movimientos en Intelisis
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovementInsertResult {
+    pub uuid: String,
+    pub rfc: String,
+    pub empleado: String,
+    /// insertado | simulado | omitido | error
+    pub estado: String,
+    pub mensaje: Option<String>,
+    pub gasto_ids: Vec<i32>,
+    pub personal_creado: bool,
+    pub conceptos_creados: Vec<String>,
+}
+
+/// Inserta los movimientos de los XML en Intelisis.
+///
+/// Con `commit = false` hace todas las operaciones dentro de una transacción y
+/// la revierte al final (prueba segura). Solo procesa los planes en estado
+/// `Listo`; el resto se devuelve como omitido.
+#[tauri::command]
+pub async fn generate_movements(
+    state: State<'_, AppState>,
+    queries: Vec<MovementQuery>,
+    commit: bool,
+) -> Result<Vec<MovementInsertResult>, String> {
+    let mut results = Vec::new();
+
+    let resolved: Vec<(MovementQuery, Result<Nomina, String>, Option<String>)> = {
+        let store = state
+            .db_config
+            .read()
+            .map_err(|_| "No se pudo leer la configuración de bases de datos.".to_string())?;
+
+        queries
+            .into_iter()
+            .map(|query| {
+                let parsed = parse_nomina(Path::new(&query.ruta_xml))
+                    .map_err(|e| format!("No se pudo leer el XML: {e}"));
+                let database = parsed
+                    .as_ref()
+                    .ok()
+                    .and_then(|n| store.database_name_for_rfc(&n.emisor.rfc));
+                (query, parsed, database)
+            })
+            .collect()
+    };
+
+    let mut by_db: BTreeMap<String, Vec<(MovementQuery, Nomina)>> = BTreeMap::new();
+
+    for (query, parsed, database) in resolved {
+        match parsed {
+            Ok(nomina) => match database {
+                Some(db) => by_db.entry(db).or_default().push((query, nomina)),
+                None => results.push(omitted_result(
+                    &query,
+                    Some(&nomina),
+                    format!(
+                        "No hay base de datos configurada para el RFC emisor '{}'.",
+                        nomina.emisor.rfc
+                    ),
+                )),
+            },
+            Err(message) => results.push(omitted_result(&query, None, message)),
+        }
+    }
+
+    let config = SqlConfig::from_env();
+
+    for (database, group) in by_db {
+        if !config.is_configured() {
+            for (query, nomina) in group {
+                results.push(omitted_result(
+                    &query,
+                    Some(&nomina),
+                    "No hay conexión SQL configurada en el .env.".to_string(),
+                ));
+            }
+            continue;
+        }
+
+        let mut client = match connect(&config, &database).await {
+            Ok(client) => client,
+            Err(error) => {
+                for (query, nomina) in group {
+                    results.push(omitted_result(&query, Some(&nomina), error.clone()));
+                }
+                continue;
+            }
+        };
+
+        let rfcs: Vec<String> = group
+            .iter()
+            .map(|(_, n)| n.receptor.rfc.trim().to_uppercase())
+            .collect();
+
+        let mut snapshot = match load_snapshot(&mut client, &rfcs).await {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                for (query, nomina) in group {
+                    results.push(omitted_result(&query, Some(&nomina), error.clone()));
+                }
+                continue;
+            }
+        };
+
+        if commit {
+            if let Err(error) = ensure_control_table(&mut client).await {
+                for (query, nomina) in group {
+                    results.push(omitted_result(&query, Some(&nomina), error.clone()));
+                }
+                continue;
+            }
+        }
+
+        for (query, nomina) in group {
+            let plan = build_plan(&query, &nomina, &database, &mut snapshot);
+            if plan.estado != MovementStatus::Listo {
+                results.push(omitted_result(
+                    &query,
+                    Some(&nomina),
+                    plan.mensaje
+                        .clone()
+                        .unwrap_or_else(|| "El XML no está listo para insertarse.".to_string()),
+                ));
+                continue;
+            }
+
+            match insert_plan(&mut client, &plan, commit).await {
+                Ok(result) => results.push(result),
+                Err(error) => results.push(MovementInsertResult {
+                    uuid: plan.uuid.clone(),
+                    rfc: plan.rfc.clone(),
+                    empleado: plan.empleado.clone(),
+                    estado: "error".to_string(),
+                    mensaje: Some(error),
+                    gasto_ids: Vec::new(),
+                    personal_creado: false,
+                    conceptos_creados: Vec::new(),
+                }),
+            }
+        }
+    }
+
+    Ok(results)
+}
+
+fn omitted_result(
+    query: &MovementQuery,
+    nomina: Option<&Nomina>,
+    mensaje: String,
+) -> MovementInsertResult {
+    MovementInsertResult {
+        uuid: query.uuid.clone(),
+        rfc: nomina
+            .map(|n| n.receptor.rfc.trim().to_uppercase())
+            .unwrap_or_default(),
+        empleado: nomina
+            .map(|n| n.receptor.nombre.trim().to_string())
+            .unwrap_or_default(),
+        estado: "omitido".to_string(),
+        mensaje: Some(mensaje),
+        gasto_ids: Vec::new(),
+        personal_creado: false,
+        conceptos_creados: Vec::new(),
+    }
+}
+
+async fn ensure_control_table(client: &mut SqlClient) -> Result<(), String> {
+    client
+        .simple_query(
+            "IF OBJECT_ID('dbo.GastoNominaXML') IS NULL \
+             CREATE TABLE dbo.GastoNominaXML ( \
+               UUID varchar(36) NOT NULL CONSTRAINT PK_GastoNominaXML PRIMARY KEY, \
+               Empresa varchar(5) NULL, \
+               Proveedor varchar(10) NULL, \
+               RutaXml varchar(500) NULL, \
+               GastoID int NULL, \
+               FechaProceso datetime NOT NULL \
+                 CONSTRAINT DF_GastoNominaXML_Fecha DEFAULT GETDATE() \
+             )",
+        )
+        .await
+        .map_err(|e| format!("No se pudo preparar la tabla de control: {e}"))?;
+    Ok(())
+}
+
+async fn insert_plan(
+    client: &mut SqlClient,
+    plan: &MovementPlan,
+    commit: bool,
+) -> Result<MovementInsertResult, String> {
+    client
+        .simple_query("BEGIN TRANSACTION")
+        .await
+        .map_err(|e| format!("No se pudo iniciar la transacción: {e}"))?;
+
+    match insert_plan_inner(client, plan).await {
+        Ok(mut result) => {
+            if commit {
+                let commit_result = match client.simple_query("COMMIT TRANSACTION").await {
+                    Ok(stream) => stream
+                        .into_first_result()
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| e.to_string()),
+                    Err(error) => Err(error.to_string()),
+                };
+
+                if let Err(error) = commit_result {
+                    let _ = client.simple_query("ROLLBACK TRANSACTION").await;
+                    return Err(format!("No se pudo confirmar la transacción: {error}"));
+                }
+                result.estado = "insertado".to_string();
+            } else {
+                let rollback_result = match client.simple_query("ROLLBACK TRANSACTION").await {
+                    Ok(stream) => stream
+                        .into_first_result()
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| e.to_string()),
+                    Err(error) => Err(error.to_string()),
+                };
+
+                if let Err(error) = rollback_result {
+                    return Err(format!("No se pudo revertir la prueba: {error}"));
+                }
+                result.estado = "simulado".to_string();
+            }
+            Ok(result)
+        }
+        Err(error) => {
+            let _ = client.simple_query("ROLLBACK TRANSACTION").await;
+            Err(error)
+        }
+    }
+}
+
+async fn insert_plan_inner(
+    client: &mut SqlClient,
+    plan: &MovementPlan,
+) -> Result<MovementInsertResult, String> {
+    ensure_control_table(client).await?;
+
+    let mut personal_creado = false;
+    if let Some(personal) = plan.personal.as_ref().filter(|p| p.nuevo) {
+        insert_personal(client, personal).await?;
+        personal_creado = true;
+    }
+
+    let mut gasto_ids = Vec::new();
+    let mut conceptos_creados = Vec::new();
+    let mut creados: HashSet<String> = HashSet::new();
+
+    for movimiento in &plan.movimientos {
+        for renglon in &movimiento.renglones {
+            if !renglon.concepto_existe && creados.insert(renglon.concepto.clone()) {
+                insert_concepto(client, &renglon.concepto, renglon.cont_uso.as_deref()).await?;
+                conceptos_creados.push(renglon.concepto.clone());
+            }
+        }
+
+        let gasto_id = insert_gasto(client, movimiento).await?;
+        gasto_ids.push(gasto_id);
+
+        let referencia = truncate(&movimiento.observaciones, 50);
+        for renglon in &movimiento.renglones {
+            insert_gasto_d(client, gasto_id, renglon, &referencia).await?;
+        }
+    }
+
+    insert_control(client, plan, gasto_ids.first().copied().unwrap_or(0)).await?;
+
+    Ok(MovementInsertResult {
+        uuid: plan.uuid.clone(),
+        rfc: plan.rfc.clone(),
+        empleado: plan.empleado.clone(),
+        estado: "insertado".to_string(),
+        mensaje: None,
+        gasto_ids,
+        personal_creado,
+        conceptos_creados,
+    })
+}
+
+async fn insert_personal(
+    client: &mut SqlClient,
+    p: &PersonalPlan,
+) -> Result<(), String> {
+    let sql = "INSERT INTO dbo.Personal (\
+                 Personal, ApellidoPaterno, ApellidoMaterno, Nombre, Tipo, Pais, \
+                 CodigoPostal, ZonaEconomica, Registro, Registro2, Registro3, \
+                 FechaNacimiento, LugarNacimiento, Nacionalidad, Sexo, Departamento, \
+                 Puesto, Moneda, DiasPeriodo, SDI, FechaAlta, UltimaModificacion, \
+                 Estatus, UltimoCambio, Empresa, ContactoTipo\
+               ) VALUES (\
+                 @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10, @P11, @P12, \
+                 @P13, @P14, @P15, @P16, @P17, @P18, @P19, @P20, GETDATE(), \
+                 GETDATE(), @P21, GETDATE(), @P22, @P23\
+               )";
+
+    let params: Vec<&dyn tiberius::ToSql> = vec![
+        &p.clave,
+        &p.apellido_paterno,
+        &p.apellido_materno,
+        &p.nombre,
+        &p.tipo,
+        &p.pais,
+        &p.codigo_postal,
+        &p.zona_economica,
+        &p.registro,
+        &p.registro2,
+        &p.registro3,
+        &p.fecha_nacimiento,
+        &p.lugar_nacimiento,
+        &p.nacionalidad,
+        &p.sexo,
+        &p.departamento,
+        &p.puesto,
+        &p.moneda,
+        &p.dias_periodo,
+        &p.sdi,
+        &p.estatus,
+        &p.empresa,
+        &p.contacto_tipo,
+    ];
+
+    client
+        .execute(sql, &params)
+        .await
+        .map_err(|e| format!("Error insertando en Personal: {e}"))?;
+    Ok(())
+}
+
+async fn insert_gasto(
+    client: &mut SqlClient,
+    movimiento: &GastoPlan,
+) -> Result<i32, String> {
+    let sql = "INSERT INTO dbo.Gasto (\
+                 Empresa, Mov, FechaEmision, Proyecto, Moneda, TipoCambio, Usuario, \
+                 Observaciones, Estatus, Acreedor, Clase, Subclase, FormaPago, \
+                 Condicion, Importe, FechaRequerida\
+               ) OUTPUT INSERTED.ID VALUES (\
+                 @P1, 'Gasto Nomina', GETDATE(), @P2, 'Pesos', 1, 'VGARCIA', @P3, \
+                 'SINAFECTAR', @P4, 'REEMBOLSABLE', 'PERSONAL', @P5, @P6, @P7, \
+                 GETDATE()\
+               )";
+
+    let importe = movimiento.importe;
+    let params: Vec<&dyn tiberius::ToSql> = vec![
+        &movimiento.empresa,
+        &movimiento.proyecto,
+        &movimiento.observaciones,
+        &movimiento.acreedor,
+        &movimiento.forma_pago,
+        &movimiento.condicion,
+        &importe,
+    ];
+
+    let stream = client
+        .query(sql, &params)
+        .await
+        .map_err(|e| format!("Error insertando en Gasto: {e}"))?;
+    let rows = stream
+        .into_first_result()
+        .await
+        .map_err(|e| format!("Error leyendo el ID de Gasto: {e}"))?;
+
+    rows.first()
+        .and_then(|row| row.get::<i32, _>("ID"))
+        .ok_or_else(|| "No se obtuvo el ID del Gasto insertado.".to_string())
+}
+
+async fn insert_gasto_d(
+    client: &mut SqlClient,
+    gasto_id: i32,
+    renglon: &GastoDPlan,
+    referencia: &str,
+) -> Result<(), String> {
+    let sql = "INSERT INTO dbo.GastoD (\
+                 ID, Renglon, RenglonSub, Concepto, Fecha, Referencia, Cantidad, \
+                 Precio, Importe, ContUso, Proyecto, PorcentajeDeducible\
+               ) VALUES (\
+                 @P1, @P2, 0, @P3, GETDATE(), @P4, 1, @P5, @P6, @P7, @P8, 100\
+               )";
+
+    let renglon_numero = renglon.renglon as f64;
+    let precio = renglon.precio;
+    let referencia = referencia.to_string();
+
+    let params: Vec<&dyn tiberius::ToSql> = vec![
+        &gasto_id,
+        &renglon_numero,
+        &renglon.concepto,
+        &referencia,
+        &precio,
+        &precio,
+        &renglon.cont_uso,
+        &renglon.proyecto,
+    ];
+
+    client
+        .execute(sql, &params)
+        .await
+        .map_err(|e| format!("Error insertando en GastoD ({}): {e}", renglon.concepto))?;
+    Ok(())
+}
+
+async fn insert_concepto(
+    client: &mut SqlClient,
+    concepto: &str,
+    cont_uso: Option<&str>,
+) -> Result<(), String> {
+    let sql = "IF NOT EXISTS (SELECT 1 FROM dbo.Concepto WHERE Modulo = 'GAS' AND Concepto = @P1) \
+               INSERT INTO dbo.Concepto (\
+                 Modulo, Concepto, EsDeducible, Impuestos, Clase, SubClase, \
+                 ValidarPresupuesto, Tipo, PorcentajeDeducible, Descripcion, \
+                 MonedaCosto, ContUso, MFATipoDeducibilidad\
+               ) VALUES (\
+                 'GAS', @P1, 1, 16, 'REEMBOLSABLE', 'PERSONAL', 'No', 'Fijo', 100, \
+                 @P1, 'Pesos', @P2, 'deducible'\
+               )";
+
+    let concepto = concepto.to_string();
+    let cont_uso = cont_uso.map(|v| v.to_string());
+    let params: Vec<&dyn tiberius::ToSql> = vec![&concepto, &cont_uso];
+
+    client
+        .execute(sql, &params)
+        .await
+        .map_err(|e| format!("Error insertando el concepto '{concepto}': {e}"))?;
+    Ok(())
+}
+
+async fn insert_control(
+    client: &mut SqlClient,
+    plan: &MovementPlan,
+    gasto_id: i32,
+) -> Result<(), String> {
+    let sql = "IF NOT EXISTS (SELECT 1 FROM dbo.GastoNominaXML WHERE UUID = @P1) \
+               INSERT INTO dbo.GastoNominaXML (\
+                 UUID, Empresa, Proveedor, RutaXml, GastoID, FechaProceso\
+               ) VALUES (@P1, @P2, @P3, @P4, @P5, GETDATE())";
+
+    let uuid = plan.uuid.clone();
+    let empresa = plan
+        .movimientos
+        .first()
+        .map(|m| m.empresa.clone())
+        .unwrap_or_default();
+    let proveedor = plan
+        .proveedor
+        .as_ref()
+        .map(|p| p.clave.clone())
+        .unwrap_or_default();
+    let ruta = truncate(&plan.ruta_xml, 500);
+    let params: Vec<&dyn tiberius::ToSql> = vec![&uuid, &empresa, &proveedor, &ruta, &gasto_id];
+
+    client
+        .execute(sql, &params)
+        .await
+        .map_err(|e| format!("Error registrando el control del XML: {e}"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

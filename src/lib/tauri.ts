@@ -9,6 +9,7 @@ import type {
   DbConfig,
   DbMapping,
   FolderPreview,
+  MovementInsertResult,
   MovementPlan,
   NominaValidationUpdate,
   ProgressPayload,
@@ -57,6 +58,17 @@ export function previewMovements(
   queries: { uuid: string; rutaXml: string }[],
 ): Promise<MovementPlan[]> {
   return invoke<MovementPlan[]>("preview_movements", { queries });
+}
+
+/**
+ * Inserta los movimientos en Intelisis. Con `commit = false` ejecuta todo
+ * dentro de una transacción y la revierte (prueba sin guardar).
+ */
+export function generateMovements(
+  queries: { uuid: string; rutaXml: string }[],
+  commit: boolean,
+): Promise<MovementInsertResult[]> {
+  return invoke<MovementInsertResult[]>("generate_movements", { queries, commit });
 }
 
 /** Configuración de bases de datos (RFC receptor ↔ nombre de la base). */

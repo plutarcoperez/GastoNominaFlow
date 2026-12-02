@@ -13,9 +13,15 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatNumber } from "@/lib/format";
-import { previewMovements } from "@/lib/tauri";
+import { generateMovements, previewMovements } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
-import type { MovementPlan, MovementStatus, ProcessedNomina } from "@/types";
+import { useSettingsStore } from "@/stores/settingsStore";
+import type {
+  MovementInsertResult,
+  MovementPlan,
+  MovementStatus,
+  ProcessedNomina,
+} from "@/types";
 
 interface MovementsPreviewProps {
   open: boolean;
@@ -61,6 +67,11 @@ export function MovementsPreview({
   const [error, setError] = useState<string | null>(null);
   const [plans, setPlans] = useState<MovementPlan[]>([]);
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [inserting, setInserting] = useState(false);
+  const [insertResults, setInsertResults] = useState<MovementInsertResult[] | null>(null);
+  const [insertError, setInsertError] = useState<string | null>(null);
+  const generacionMode = useSettingsStore((s) => s.generacionMode);
 
   // Solo se recalcula al abrir; las validaciones SAT en segundo plano no deben
   // disparar otra simulación.
@@ -78,6 +89,10 @@ export function MovementsPreview({
     setLoading(true);
     setError(null);
     setSelectedUuid(null);
+    setConfirming(false);
+    setInserting(false);
+    setInsertResults(null);
+    setInsertError(null);
 
     previewMovements(
       items.map((item) => ({
@@ -130,6 +145,30 @@ export function MovementsPreview({
   }, [plans]);
 
   const selected = plans.find((plan) => plan.uuid === selectedUuid) ?? null;
+  const listos = plans.filter((plan) => plan.estado === "listo");
+  const totalMovimientos = listos.reduce(
+    (sum, plan) => sum + plan.movimientos.length,
+    0,
+  );
+
+  const runInsert = async (commit: boolean) => {
+    setInserting(true);
+    setInsertError(null);
+    setInsertResults(null);
+
+    try {
+      const result = await generateMovements(
+        listos.map((plan) => ({ uuid: plan.uuid, rutaXml: plan.rutaXml })),
+        commit,
+      );
+      setInsertResults(result);
+      setConfirming(false);
+    } catch (err) {
+      setInsertError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInserting(false);
+    }
+  };
 
   if (!open) return null;
 
@@ -300,15 +339,126 @@ export function MovementsPreview({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-border p-4">
-          <p className="text-[11px] text-muted-foreground">
-            Esta pantalla es solo de revisión. La inserción se habilitará después
-            de validar el resultado.
-          </p>
-          <Button variant="outline" onClick={onClose}>
-            <RefreshCcw className="size-4" />
-            Cerrar
-          </Button>
+        {insertResults && (
+          <div className="max-h-48 overflow-y-auto border-t border-border bg-muted/20 p-4">
+            <p className="text-sm font-medium">Resultado de la inserción</p>
+            <ul className="mt-2 space-y-1.5 text-xs">
+              {insertResults.map((result) => (
+                <li
+                  key={result.uuid}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <Badge
+                    variant={
+                      result.estado === "insertado"
+                        ? "success"
+                        : result.estado === "simulado"
+                          ? "info"
+                          : result.estado === "error"
+                            ? "danger"
+                            : "muted"
+                    }
+                  >
+                    {result.estado}
+                  </Badge>
+                  <span className="font-medium">{result.empleado || "—"}</span>
+                  <span className="font-mono text-muted-foreground">
+                    {result.rfc}
+                  </span>
+                  {result.gastoIds.length > 0 && (
+                    <span>Gasto: {result.gastoIds.join(", ")}</span>
+                  )}
+                  {result.personalCreado && <span>· Personal creado</span>}
+                  {result.conceptosCreados.length > 0 && (
+                    <span>· Conceptos: {result.conceptosCreados.join(", ")}</span>
+                  )}
+                  {result.mensaje && (
+                    <span className="text-muted-foreground">{result.mensaje}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="border-t border-border p-4">
+          {confirming && (
+            <div className="mb-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
+              <p className="font-medium text-warning-foreground dark:text-warning">
+                Se insertarán {totalMovimientos} movimiento(s) de {listos.length} XML
+                en Intelisis.
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                Esta acción escribe en la base de datos. Solo se procesan los XML
+                listos (proveedor en Prov y con proyecto).
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => void runInsert(true)}
+                  disabled={inserting}
+                >
+                  {inserting ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="size-4" />
+                  )}
+                  Confirmar inserción
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setConfirming(false)}
+                  disabled={inserting}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {insertError && (
+            <p className="mb-2 text-xs text-destructive">{insertError}</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[11px] text-muted-foreground">
+              {generacionMode === "real"
+                ? "Modo real: revisa el plan antes de insertar. Solo se procesan los XML listos."
+                : "Modo simulación: no se escribe en Intelisis. Actívalo en Configuración."}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {generacionMode === "real" && !confirming && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void runInsert(false)}
+                    disabled={inserting || totalMovimientos === 0}
+                  >
+                    {inserting ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <ShieldAlert className="size-4" />
+                    )}
+                    Probar sin guardar
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => setConfirming(true)}
+                    disabled={inserting || totalMovimientos === 0}
+                  >
+                    <CheckCircle2 className="size-4" />
+                    Insertar en Intelisis
+                  </Button>
+                </>
+              )}
+              <Button variant="outline" onClick={onClose} disabled={inserting}>
+                <RefreshCcw className="size-4" />
+                Cerrar
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

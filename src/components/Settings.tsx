@@ -119,15 +119,10 @@ export function Settings({ open, onClose }: SettingsProps) {
               />
             </div>
             <p className="mt-2 rounded-md border border-border bg-surface-muted/40 p-2 text-xs text-muted-foreground">
-              La pantalla de generación y la escritura en Intelisis se implementarán
-              en la siguiente etapa. Esta preferencia ya queda guardada para esa fase.
+              {generacionMode === "real"
+                ? "Modo real activo: después de simular, podrás insertar los movimientos en Intelisis con confirmación. Solo se procesan los XML listos (proveedor en Prov y con proyecto)."
+                : "Modo simulación: solo se calcula el plan; no se escribe nada en Intelisis."}
             </p>
-            {generacionMode === "real" && (
-              <p className="mt-2 rounded-md border border-warning/30 bg-warning/10 p-2 text-xs text-warning-foreground dark:text-warning">
-                Modo real seleccionado. Aún no se escribe en Intelisis porque la
-                generación no está habilitada en esta versión.
-              </p>
-            )}
           </section>
 
           {/* Carpeta por defecto */}

@@ -332,3 +332,14 @@ export interface MovementPlan {
   personal: MovementPersonalPlan | null;
   movimientos: MovementGastoPlan[];
 }
+
+export interface MovementInsertResult {
+  uuid: string;
+  rfc: string;
+  empleado: string;
+  estado: "insertado" | "simulado" | "omitido" | "error";
+  mensaje: string | null;
+  gastoIds: number[];
+  personalCreado: boolean;
+  conceptosCreados: string[];
+}
