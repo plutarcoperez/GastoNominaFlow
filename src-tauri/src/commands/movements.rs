@@ -168,6 +168,8 @@ struct Snapshot {
     proyectos: HashMap<String, Vec<(String, f64)>>,
     processed: HashSet<String>,
     next_pro: i64,
+    /// Clave propuesta para cada RFC que no existe en Prov (una por RFC).
+    new_by_rfc: HashMap<String, String>,
 }
 
 /// Punto de entrada: calcula el plan sin ejecutar escrituras.
@@ -495,6 +497,7 @@ async fn load_snapshot(client: &mut SqlClient, rfcs: &[String]) -> Result<Snapsh
         proyectos,
         processed,
         next_pro: max_pro + 1,
+        new_by_rfc: HashMap::new(),
     })
 }
 
@@ -532,8 +535,16 @@ fn build_plan(
             (elegido.clave.clone(), false, Some(elegido.clone()), revision)
         }
         None => {
-            let clave = format!("PRO-{:04}", snapshot.next_pro);
-            snapshot.next_pro += 1;
+            let clave = snapshot
+                .new_by_rfc
+                .get(&rfc)
+                .cloned()
+                .unwrap_or_else(|| {
+                    let clave = format!("PRO-{:04}", snapshot.next_pro);
+                    snapshot.next_pro += 1;
+                    snapshot.new_by_rfc.insert(rfc.clone(), clave.clone());
+                    clave
+                });
             (clave, true, None, None)
         }
     };
