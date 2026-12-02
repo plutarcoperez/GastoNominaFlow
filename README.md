@@ -175,6 +175,47 @@ probar la lectura de carpeta sin datos reales.
 
 ---
 
+## Simulación de movimientos de Gasto Nómina
+
+El botón **Simular movimientos** calcula lo que se insertaría en Intelisis
+**sin escribir en la base de datos**. Por cada XML:
+
+1. Resuelve la base por **RFC emisor** (`db_config.json`).
+2. Busca el **RFC receptor** en `Prov` (sin filtrar `Tipo`).
+   - Si hay varios, elige el que coincide por nombre; si ninguno coincide,
+     queda en **Revisar**.
+   - Si no existe, propone la siguiente clave `PRO-####` (máximo numérico + 1).
+3. Revisa si la clave ya está en `Personal` y calcula el alta (nombre
+   separado con apoyo de la CURP, fecha de nacimiento desde el RFC, lugar y
+   sexo desde la CURP).
+4. Proyectos: usa `ProvPoyecto` (porcentajes) si tiene filas para el
+   proveedor; si no, `Prov.Proyecto` al 100 %. Sin proyecto → **Sin proyecto**.
+5. Arma el `Gasto` por proyecto y los renglones de `GastoD`:
+   - Percepciones: `ImporteGravado + ImporteExento` × porcentaje.
+   - Deducciones: importe en negativo × porcentaje.
+   - Renglones desde 2048 en pasos de 2048; el último absorbe el ajuste de
+     redondeo para cuadrar con el importe del encabezado.
+   - `ContUso` se busca en `ContUso.Descripcion` por proyecto.
+   - Si el concepto no existe en `Concepto` (`Modulo='GAS'`), se marca para
+     crearlo con la configuración de la Sección III.
+6. Muestra estados: **Listo**, **Revisar**, **Sin proyecto**, **Sin config.**,
+   **Ya procesado** o **Error**.
+
+### Finiquitos (regla SAT)
+
+Solo se marca como finiquito/separación cuando el CFDI cumple la regla del SAT:
+
+- `TipoRegimen = 13` (Indemnización o Separación), o
+- alguna percepción con clave `022` (Prima por antigüedad), `023` (Pagos por
+  separación) o `025` (Indemnizaciones).
+
+Cuando existe alguna de esas claves, el SAT obliga a incluir el nodo
+`SeparacionIndemnizacion`; si no existe ninguna, la nómina se trata como normal
+aunque traiga aguinaldo o vacaciones proporcionales. `TipoNomina="E"` significa
+**extraordinaria**, no «egreso», y por sí solo no implica finiquito.
+
+---
+
 ## Formato soportado
 
 Se espera un **CFDI de nómina** con esta estructura:
