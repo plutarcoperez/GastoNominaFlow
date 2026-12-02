@@ -31,6 +31,8 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "ATENTIK Administración",
+    "copyright": "© 2026 ATENTIK Administración",
     "targets": [
       "nsis",
       "msi"
