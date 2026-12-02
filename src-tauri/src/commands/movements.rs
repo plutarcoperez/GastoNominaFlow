@@ -590,20 +590,6 @@ fn build_plan(
     }
 
     let finiquito = is_finiquito(nomina);
-    let movimientos: Vec<GastoPlan> = proyectos
-        .iter()
-        .map(|(proyecto, porcentaje)| {
-            build_gasto(
-                nomina,
-                proyecto,
-                *porcentaje,
-                &clave,
-                &nombres,
-                finiquito,
-                snapshot,
-            )
-        })
-        .collect();
 
     let mut avisos = Vec::new();
     if !nuevo {
@@ -633,6 +619,32 @@ fn build_plan(
         )
     } else {
         (MovementStatus::Listo, None)
+    };
+
+    if estado == MovementStatus::Revisar {
+        avisos.push(
+            "No se generará el movimiento hasta revisar el proveedor.".to_string(),
+        );
+    }
+
+    // Solo los XML listos (receptor en Prov y con proyecto) generan movimientos.
+    let movimientos: Vec<GastoPlan> = if estado == MovementStatus::Listo {
+        proyectos
+            .iter()
+            .map(|(proyecto, porcentaje)| {
+                build_gasto(
+                    nomina,
+                    proyecto,
+                    *porcentaje,
+                    &clave,
+                    &nombres,
+                    finiquito,
+                    snapshot,
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
     };
 
     MovementPlan {
