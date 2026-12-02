@@ -1420,11 +1420,11 @@ async fn insert_gasto(
     let sql = "INSERT INTO dbo.Gasto (\
                  Empresa, Mov, FechaEmision, Proyecto, Moneda, TipoCambio, Usuario, \
                  Observaciones, Estatus, Acreedor, Clase, Subclase, FormaPago, \
-                 Condicion, Importe, FechaRequerida\
+                 Condicion, Importe, Retencion, Impuestos, Sucursal, FechaRequerida\
                ) OUTPUT INSERTED.ID VALUES (\
                  @P1, 'Gasto Nomina', GETDATE(), @P2, 'Pesos', 1, 'VGARCIA', @P3, \
                  'SINAFECTAR', @P4, 'REEMBOLSABLE', 'PERSONAL', @P5, @P6, @P7, \
-                 GETDATE()\
+                 0, 0, 0, GETDATE()\
                )";
 
     let importe = movimiento.importe;
