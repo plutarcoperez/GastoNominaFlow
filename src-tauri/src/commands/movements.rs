@@ -1372,10 +1372,13 @@ async fn insert_personal(
                  Puesto, Moneda, DiasPeriodo, SDI, FechaAlta, UltimaModificacion, \
                  Estatus, UltimoCambio, Empresa, ContactoTipo\
                ) VALUES (\
-                 @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10, @P11, @P12, \
-                 @P13, @P14, @P15, @P16, @P17, @P18, @P19, @P20, GETDATE(), \
-                 GETDATE(), @P21, GETDATE(), @P22, @P23\
+                 @P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10, @P11, \
+                 CONVERT(datetime, @P12, 112), @P13, @P14, @P15, @P16, @P17, @P18, \
+                 @P19, @P20, GETDATE(), GETDATE(), @P21, GETDATE(), @P22, @P23\
                )";
+
+    // El servidor usa idioma Español; el estilo 112 requiere YYYYMMDD.
+    let fecha_nacimiento = p.fecha_nacimiento.as_ref().map(|v| v.replace('-', ""));
 
     let params: Vec<&dyn tiberius::ToSql> = vec![
         &p.clave,
@@ -1389,7 +1392,7 @@ async fn insert_personal(
         &p.registro,
         &p.registro2,
         &p.registro3,
-        &p.fecha_nacimiento,
+        &fecha_nacimiento,
         &p.lugar_nacimiento,
         &p.nacionalidad,
         &p.sexo,
