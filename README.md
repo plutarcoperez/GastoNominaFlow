@@ -1,14 +1,15 @@
 # GastoNominaFlow
 
-Aplicación de escritorio para **leer, validar y revisar CFDI de nómina**
-(Comprobante 4.0 + complemento **Nómina 1.2**) desde una carpeta de XML, como
-paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**.
+Aplicación de escritorio **propiedad de ATK** para **leer, validar y revisar
+CFDI de nómina** (Comprobante 4.0 + complemento **Nómina 1.2**) desde una carpeta
+de XML, como paso previo a generar el movimiento de **Gasto Nómina** en el ERP
+**Intelisis**.
 
 > **Estado (etapa 1):** pantalla de inicio, lectura recursiva de XML, dashboard,
 > filtros, tabla de resultados, detalle por nómina, validación SAT (mock/real),
-> verificación de proveedor/personal en Intelisis y configuración sin EFOS.
-> **La generación del movimiento en Intelisis se implementará en la siguiente
-> etapa.**
+> verificación de proveedor en Intelisis, simulación de movimientos de Gasto
+> Nómina (sin insertar) y configuración sin EFOS. **La inserción real en
+> Intelisis se implementará en la siguiente etapa.**
 
 ---
 
