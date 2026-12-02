@@ -34,7 +34,8 @@ paso previo a generar el movimiento de **Gasto Nómina** en el ERP **Intelisis**
   percepciones − deducciones + otros pagos.
 - **Verificación en Intelisis** por cada XML: busca el RFC del receptor en
   `dbo.Prov`. La tabla muestra **Existe en Prov**, **No está en Prov**, **Sin
-  config.** o **Error**.
+  config.** o **Error**, y agrega **Sin proyecto** cuando el proveedor no tiene
+  proyecto asignado (o todavía no existe en `Prov`).
 - **Actualizaciones automáticas** en la versión instalada: consulta un
   `latest.json` público al iniciar y permite descargar e instalar la nueva
   versión.
