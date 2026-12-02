@@ -122,7 +122,6 @@ async fn load_providers(client: &mut SqlClient) -> Result<HashMap<String, (Strin
         .simple_query(
             "SELECT Proveedor, RFC, Nombre \
              FROM dbo.Prov \
-             WHERE Tipo = 'Proveedor' \
              ORDER BY Proveedor",
         )
         .await
