@@ -18,7 +18,7 @@ export function Header({ onOpenSettings, onOpenAbout }: HeaderProps) {
       <div className="flex items-center gap-3">
         <div
           className="flex h-10 items-center justify-center rounded-xl bg-slate-950 px-2.5 ring-1 ring-white/10"
-          title="ATK"
+          title="ATENTIK Administración (ATK)"
         >
           <img src="/atk-logo.png" alt="ATK" className="h-4 w-auto" />
         </div>

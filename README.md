@@ -1,6 +1,6 @@
 # GastoNominaFlow
 
-Aplicación de escritorio **propiedad de ATK** para **leer, validar y revisar
+Aplicación de escritorio **propiedad de ATENTIK Administración (ATK)** para **leer, validar y revisar
 CFDI de nómina** (Comprobante 4.0 + complemento **Nómina 1.2**) desde una carpeta
 de XML, como paso previo a generar el movimiento de **Gasto Nómina** en el ERP
 **Intelisis**.

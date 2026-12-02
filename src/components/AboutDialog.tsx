@@ -102,12 +102,13 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
           <p className="mt-4 text-lg font-semibold">GastoNominaFlow</p>
           <p className="text-xs text-muted-foreground">Versión {version}</p>
           <Badge variant="info" className="mt-2">
-            Propiedad de ATK
+            ATENTIK Administración
           </Badge>
         </div>
 
         <div className="space-y-3 border-t border-border p-5 text-sm">
-          <Row label="Propietario" value="ATK" />
+          <Row label="Propietario" value="ATENTIK Administración (ATK)" />
+          <Row label="RFC" value="AAD131128U36" />
           <Row
             label="Producto"
             value="Gasto Nómina · CFDI Nómina 1.2 · Intelisis"
@@ -151,7 +152,8 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
           </div>
 
           <p className="pt-2 text-[11px] text-muted-foreground">
-            © {new Date().getFullYear()} ATK. Todos los derechos reservados.
+            © {new Date().getFullYear()} ATENTIK Administración. Todos los
+            derechos reservados.
           </p>
         </div>
       </div>
