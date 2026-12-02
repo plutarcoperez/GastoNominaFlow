@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, FilePlus2, FolderOpen, RefreshCcw } from "lucide-react";
 
+import { AboutDialog } from "@/components/AboutDialog";
 import { Dashboard } from "@/components/Dashboard";
 import { DropZone } from "@/components/DropZone";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -38,6 +39,7 @@ export function App() {
   useTheme();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selected, setSelected] = useState<ProcessedNomina | null>(null);
 
@@ -99,7 +101,10 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <Header onOpenSettings={() => setSettingsOpen(true)} />
+      <Header
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenAbout={() => setAboutOpen(true)}
+      />
 
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-6 p-6">
@@ -241,6 +246,7 @@ export function App() {
         items={items}
         isSample={isSample}
       />
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <UpdateBanner />
     </div>

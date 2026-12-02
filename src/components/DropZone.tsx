@@ -148,6 +148,14 @@ export function DropZone({
           )}
         </>
       )}
+
+      {/* Marca de agua discreta de ATK (propietario del desarrollo). */}
+      <img
+        src="/atk-logo.png"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-4 right-6 h-8 w-auto select-none opacity-[0.05] invert dark:opacity-[0.08] dark:invert-0"
+      />
     </div>
   );
 }

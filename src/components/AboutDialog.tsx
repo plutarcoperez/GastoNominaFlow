@@ -1,0 +1,169 @@
+import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { check } from "@tauri-apps/plugin-updater";
+import {
+  CheckCircle2,
+  Download,
+  Loader2,
+  RefreshCw,
+  X,
+} from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { isTauri } from "@/lib/tauri";
+
+interface AboutDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+/**
+ * Información de la aplicación. ATK es el propietario del desarrollo.
+ */
+export function AboutDialog({ open, onClose }: AboutDialogProps) {
+  const [version, setVersion] = useState("0.1.1");
+  const [checking, setChecking] = useState(false);
+  const [available, setAvailable] = useState<string | null>(null);
+  const [upToDate, setUpToDate] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !isTauri) return;
+    getVersion()
+      .then((value) => setVersion(value))
+      .catch(() => {
+        /* en modo web no hay versión de Tauri */
+      });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setAvailable(null);
+    setUpToDate(false);
+    setError(null);
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const handleCheck = async () => {
+    if (!isTauri || checking) return;
+    setChecking(true);
+    setAvailable(null);
+    setUpToDate(false);
+    setError(null);
+
+    try {
+      const found = await check({ timeout: 15000 });
+      if (found) {
+        setAvailable(found.version);
+        await found.close();
+      } else {
+        setUpToDate(true);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div
+        className="animate-fade-in absolute inset-0 bg-black/50 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <div className="animate-slide-in relative w-full max-w-md overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
+        <div className="flex justify-end p-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent"
+            aria-label="Cerrar"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <div className="flex flex-col items-center px-6 pb-6">
+          <div className="flex h-24 w-full max-w-[260px] items-center justify-center rounded-xl bg-slate-950 p-5 ring-1 ring-white/10">
+            <img
+              src="/atk-logo@2x.png"
+              alt="ATK"
+              className="max-h-14 w-auto"
+            />
+          </div>
+          <p className="mt-4 text-lg font-semibold">GastoNominaFlow</p>
+          <p className="text-xs text-muted-foreground">Versión {version}</p>
+          <Badge variant="info" className="mt-2">
+            Propiedad de ATK
+          </Badge>
+        </div>
+
+        <div className="space-y-3 border-t border-border p-5 text-sm">
+          <Row label="Propietario" value="ATK" />
+          <Row
+            label="Producto"
+            value="Gasto Nómina · CFDI Nómina 1.2 · Intelisis"
+          />
+          <Row
+            label="Actualizaciones"
+            value="Automáticas desde el repositorio de releases"
+          />
+
+          <div className="pt-1">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleCheck()}
+              disabled={checking}
+            >
+              {checking ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="size-4" />
+              )}
+              {checking ? "Buscando…" : "Buscar actualizaciones"}
+            </Button>
+
+            {available && (
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-primary">
+                <Download className="size-3.5" />
+                Nueva versión disponible: v{available}. Cierra este aviso y usa
+                el botón de actualizar.
+              </p>
+            )}
+            {upToDate && (
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <CheckCircle2 className="size-3.5" />
+                Estás en la última versión.
+              </p>
+            )}
+            {error && (
+              <p className="mt-2 text-xs text-destructive">{error}</p>
+            )}
+          </div>
+
+          <p className="pt-2 text-[11px] text-muted-foreground">
+            © {new Date().getFullYear()} ATK. Todos los derechos reservados.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right font-medium">{value}</span>
+    </div>
+  );
+}
