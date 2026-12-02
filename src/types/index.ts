@@ -228,3 +228,105 @@ export interface NominaValidationUpdate {
   overall: OverallStatus;
   warnings: string[];
 }
+
+// --- Simulación de movimientos de Gasto Nómina ---
+
+export type MovementStatus =
+  | "listo"
+  | "revisar"
+  | "sin_proyecto"
+  | "sin_configuracion"
+  | "ya_procesado"
+  | "error";
+
+export interface MovementProviderPlan {
+  clave: string;
+  nuevo: boolean;
+  nombre: string;
+  nombreCorto: string;
+  rfc: string;
+  curp: string | null;
+  tipoActual: string | null;
+  proyecto: string | null;
+  condicion: string;
+  estatus: string;
+  formaPago: string;
+  defMoneda: string;
+  checarLimite: string;
+  contactoTipo: string;
+  mfatTipoOperacion: string;
+}
+
+export interface MovementPersonalPlan {
+  clave: string;
+  nuevo: boolean;
+  apellidoPaterno: string;
+  apellidoMaterno: string;
+  nombre: string;
+  tipo: string;
+  pais: string;
+  codigoPostal: string | null;
+  zonaEconomica: string;
+  registro: string | null;
+  registro2: string | null;
+  registro3: string | null;
+  fechaNacimiento: string | null;
+  lugarNacimiento: string | null;
+  nacionalidad: string;
+  sexo: string | null;
+  departamento: string | null;
+  puesto: string | null;
+  moneda: string;
+  diasPeriodo: string;
+  sdi: number | null;
+  empresa: string;
+  contactoTipo: string;
+  estatus: string;
+}
+
+export interface MovementGastoDPlan {
+  renglon: number;
+  concepto: string;
+  tipo: "percepcion" | "deduccion";
+  precio: number;
+  importe: number;
+  origen: string;
+  conceptoExiste: boolean;
+  contUso: string | null;
+  proyecto: string;
+  porcentajeDeducible: number;
+}
+
+export interface MovementGastoPlan {
+  proyecto: string;
+  porcentaje: number;
+  contUso: string | null;
+  empresa: string;
+  mov: string;
+  usuario: string;
+  observaciones: string;
+  estatus: string;
+  acreedor: string;
+  clase: string;
+  subclase: string;
+  formaPago: string;
+  condicion: string;
+  importe: number;
+  renglones: MovementGastoDPlan[];
+}
+
+export interface MovementPlan {
+  uuid: string;
+  rutaXml: string;
+  archivo: string;
+  databaseName: string | null;
+  empleado: string;
+  rfc: string;
+  estado: MovementStatus;
+  mensaje: string | null;
+  esFiniquito: boolean;
+  avisos: string[];
+  proveedor: MovementProviderPlan | null;
+  personal: MovementPersonalPlan | null;
+  movimientos: MovementGastoPlan[];
+}

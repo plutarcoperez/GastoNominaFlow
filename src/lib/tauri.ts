@@ -9,6 +9,7 @@ import type {
   DbConfig,
   DbMapping,
   FolderPreview,
+  MovementPlan,
   NominaValidationUpdate,
   ProgressPayload,
   ProviderLookupQuery,
@@ -46,6 +47,16 @@ export function lookupProviders(
   queries: ProviderLookupQuery[],
 ): Promise<ProviderLookupResult[]> {
   return invoke<ProviderLookupResult[]>("lookup_providers", { queries });
+}
+
+/**
+ * Calcula el plan de movimientos de Gasto Nómina sin insertar nada.
+ * Sirve para revisar proveedor, personal, proyectos e importes.
+ */
+export function previewMovements(
+  queries: { uuid: string; rutaXml: string }[],
+): Promise<MovementPlan[]> {
+  return invoke<MovementPlan[]>("preview_movements", { queries });
 }
 
 /** Configuración de bases de datos (RFC receptor ↔ nombre de la base). */

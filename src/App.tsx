@@ -6,6 +6,7 @@ import { DropZone } from "@/components/DropZone";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { FilterBar } from "@/components/FilterBar";
 import { Header } from "@/components/Header";
+import { MovementsPreview } from "@/components/MovementsPreview";
 import { NominaDetailModal } from "@/components/NominaDetailModal";
 import { ResultsTable } from "@/components/ResultsTable";
 import { Settings } from "@/components/Settings";
@@ -37,6 +38,7 @@ export function App() {
   useTheme();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [selected, setSelected] = useState<ProcessedNomina | null>(null);
 
   const status = useNominaStore((s) => s.status);
@@ -132,13 +134,13 @@ export function App() {
               <div className="flex items-center gap-2">
                 <Button
                   variant="default"
-                  disabled
-                  title="La generación del movimiento en Intelisis se habilitará en la siguiente etapa"
+                  onClick={() => setPreviewOpen(true)}
+                  title="Calcula los movimientos sin insertarlos en Intelisis"
                 >
                   <FilePlus2 className="size-4" />
-                  Generar Gasto Nómina
+                  Simular movimientos
                   <Badge variant="muted" className="ml-0.5">
-                    Próximamente
+                    Sin insertar
                   </Badge>
                 </Button>
                 <Button variant="outline" onClick={reset}>
@@ -166,9 +168,10 @@ export function App() {
               <Dashboard items={items} />
 
               <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-muted-foreground">
-                La lectura y validación de nómina están listas. La generación del
-                movimiento de Gasto Nómina en Intelisis se habilitará en la siguiente
-                etapa.
+                La lectura y validación de nómina están listas. Puedes{" "}
+                <strong>simular los movimientos</strong> de Gasto Nómina para
+                revisar proveedor, personal, proyectos e importes; todavía no se
+                inserta nada en Intelisis.
               </div>
 
               <div className="flex flex-col gap-4">
@@ -230,6 +233,12 @@ export function App() {
       <NominaDetailModal
         item={selected}
         onClose={() => setSelected(null)}
+        isSample={isSample}
+      />
+      <MovementsPreview
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        items={items}
         isSample={isSample}
       />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />

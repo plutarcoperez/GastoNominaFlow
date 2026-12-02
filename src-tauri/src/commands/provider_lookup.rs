@@ -17,7 +17,7 @@ use crate::models::validation::{
 };
 use crate::AppState;
 
-type SqlClient = Client<Compat<TcpStream>>;
+pub(crate) type SqlClient = Client<Compat<TcpStream>>;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -38,7 +38,7 @@ fn env_or(keys: &[&str], default: &str) -> String {
 }
 
 /// Configuración de conexión a SQL Server, leída del `.env`.
-struct SqlConfig {
+pub(crate) struct SqlConfig {
     server: String,
     port: u16,
     user: String,
@@ -48,7 +48,7 @@ struct SqlConfig {
 }
 
 impl SqlConfig {
-    fn from_env() -> Self {
+    pub(crate) fn from_env() -> Self {
         Self {
             server: env_or(&["SQL_SERVER_HOST", "DB_SERVER"], ""),
             port: env_first(&["SQL_SERVER_PORT", "DB_PORT"])
@@ -66,7 +66,7 @@ impl SqlConfig {
         }
     }
 
-    fn is_configured(&self) -> bool {
+    pub(crate) fn is_configured(&self) -> bool {
         !self.server.trim().is_empty() && !self.user.trim().is_empty()
     }
 
@@ -79,7 +79,7 @@ impl SqlConfig {
     }
 }
 
-async fn connect(config: &SqlConfig, database: &str) -> Result<SqlClient, String> {
+pub(crate) async fn connect(config: &SqlConfig, database: &str) -> Result<SqlClient, String> {
     if !config.is_configured() {
         return Err(
             "No hay conexión SQL configurada. Revisa SQL_SERVER_HOST y SQL_SERVER_USER en el .env."

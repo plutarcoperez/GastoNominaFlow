@@ -1,6 +1,7 @@
 //! Comandos expuestos al frontend y orquestación del procesamiento.
 
 pub mod db_config;
+pub mod movements;
 pub mod nomina_parser;
 pub mod provider_lookup;
 pub mod sat_validator;
