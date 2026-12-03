@@ -343,4 +343,5 @@ export interface MovementInsertResult {
   gastoIds: number[];
   personalCreado: boolean;
   conceptosCreados: string[];
+  afectado: boolean;
 }

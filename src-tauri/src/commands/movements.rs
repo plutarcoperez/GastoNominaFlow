@@ -1089,6 +1089,8 @@ pub struct MovementInsertResult {
     pub gasto_ids: Vec<i32>,
     pub personal_creado: bool,
     pub conceptos_creados: Vec<String>,
+    /// Todos los movimientos se afectaron con `spAfectar`.
+    pub afectado: bool,
 }
 
 /// Inserta los movimientos de los XML en Intelisis.
@@ -1224,6 +1226,7 @@ pub async fn generate_movements(
                     gasto_ids: Vec::new(),
                     personal_creado: false,
                     conceptos_creados: Vec::new(),
+                    afectado: false,
                 }),
             }
         }
@@ -1250,6 +1253,7 @@ fn omitted_result(
         gasto_ids: Vec::new(),
         personal_creado: false,
         conceptos_creados: Vec::new(),
+        afectado: false,
     }
 }
 
@@ -1299,6 +1303,10 @@ async fn insert_plan(
                     return Err(format!("No se pudo confirmar la transacción: {error}"));
                 }
                 result.estado = "insertado".to_string();
+
+                // Ya con el Gasto/GastoD confirmados, se afecta el movimiento.
+                afectar_movimientos(client, &result.gasto_ids).await?;
+                result.afectado = true;
             } else {
                 let rollback_result = match client.simple_query("ROLLBACK TRANSACTION").await {
                     Ok(stream) => stream
@@ -1367,7 +1375,33 @@ async fn insert_plan_inner(
         gasto_ids,
         personal_creado,
         conceptos_creados,
+        afectado: false,
     })
+}
+
+/// Afecta en Intelisis cada movimiento insertado.
+async fn afectar_movimientos(
+    client: &mut SqlClient,
+    gasto_ids: &[i32],
+) -> Result<(), String> {
+    for id in gasto_ids {
+        let sql = format!(
+            "EXEC spAfectar 'GAS', {id}, 'AFECTAR', 'Todo', NULL, 'VGARCIA'"
+        );
+        let stream = client
+            .simple_query(&sql)
+            .await
+            .map_err(|e| {
+                format!("El movimiento {id} se insertó, pero no se pudo afectar: {e}")
+            })?;
+        stream
+            .into_first_result()
+            .await
+            .map_err(|e| {
+                format!("El movimiento {id} se insertó, pero no se pudo afectar: {e}")
+            })?;
+    }
+    Ok(())
 }
 
 async fn insert_personal(

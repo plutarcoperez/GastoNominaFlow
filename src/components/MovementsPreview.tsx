@@ -403,6 +403,11 @@ export function MovementsPreview({
                   {result.conceptosCreados.length > 0 && (
                     <span>· Conceptos: {result.conceptosCreados.join(", ")}</span>
                   )}
+                  {result.estado === "insertado" && (
+                    <span>
+                      {result.afectado ? "· Afectado" : "· Sin afectar"}
+                    </span>
+                  )}
                   {result.mensaje && (
                     <span className="text-muted-foreground">{result.mensaje}</span>
                   )}
