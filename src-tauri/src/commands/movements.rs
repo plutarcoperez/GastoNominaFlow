@@ -1205,7 +1205,16 @@ pub async fn generate_movements(
             }
 
             match insert_plan(&mut client, &plan, commit).await {
-                Ok(result) => results.push(result),
+                Ok(result) => {
+                    // Evita que otro XML del mismo empleado vuelva a intentar
+                    // insertar el Personal dentro del mismo lote.
+                    if result.personal_creado {
+                        if let Some(personal) = plan.personal.as_ref() {
+                            snapshot.personal.insert(personal.clave.clone());
+                        }
+                    }
+                    results.push(result);
+                }
                 Err(error) => results.push(MovementInsertResult {
                     uuid: plan.uuid.clone(),
                     rfc: plan.rfc.clone(),
@@ -1365,6 +1374,16 @@ async fn insert_personal(
     client: &mut SqlClient,
     p: &PersonalPlan,
 ) -> Result<(), String> {
+    // Si la configuración de Personal quedó huérfana de un alta anterior, se
+    // elimina para que el trigger tgPersonalABC pueda crearla de nuevo.
+    let limpiar = "IF NOT EXISTS (SELECT 1 FROM dbo.Personal WHERE Personal = @P1) \
+                   DELETE FROM dbo.PersonalCfg WHERE Personal = @P1";
+    let clave_ref: &dyn tiberius::ToSql = &p.clave;
+    client
+        .execute(limpiar, &[clave_ref])
+        .await
+        .map_err(|e| format!("Error preparando PersonalCfg: {e}"))?;
+
     let sql = "INSERT INTO dbo.Personal (\
                  Personal, ApellidoPaterno, ApellidoMaterno, Nombre, Tipo, Pais, \
                  CodigoPostal, ZonaEconomica, Registro, Registro2, Registro3, \
