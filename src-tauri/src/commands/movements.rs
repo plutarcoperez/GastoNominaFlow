@@ -1305,7 +1305,7 @@ async fn insert_plan(
                 result.estado = "insertado".to_string();
 
                 // Ya con el Gasto/GastoD confirmados, se afecta el movimiento.
-                afectar_movimientos(client, &result.gasto_ids).await?;
+                result.mensaje = afectar_movimientos(client, &result.gasto_ids).await?;
                 result.afectado = true;
             } else {
                 let rollback_result = match client.simple_query("ROLLBACK TRANSACTION").await {
@@ -1380,28 +1380,76 @@ async fn insert_plan_inner(
 }
 
 /// Afecta en Intelisis cada movimiento insertado.
+///
+/// `spAfectar` puede reportar errores de integración (por ejemplo, un objeto
+/// `master.dbo.IntelisisET` faltante) después de cambiar el estatus. Por eso se
+/// verifica el estatus del Gasto: si quedó `CONCLUIDO`, se considera afectado y
+/// solo se devuelve un aviso.
 async fn afectar_movimientos(
     client: &mut SqlClient,
     gasto_ids: &[i32],
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
+    let mut aviso: Option<String> = None;
+
     for id in gasto_ids {
         let sql = format!(
             "EXEC spAfectar 'GAS', {id}, 'AFECTAR', 'Todo', NULL, 'VGARCIA'"
         );
-        let stream = client
-            .simple_query(&sql)
-            .await
-            .map_err(|e| {
-                format!("El movimiento {id} se insertó, pero no se pudo afectar: {e}")
-            })?;
-        stream
-            .into_first_result()
-            .await
-            .map_err(|e| {
-                format!("El movimiento {id} se insertó, pero no se pudo afectar: {e}")
-            })?;
+
+        let mut error: Option<String> = None;
+        match client.simple_query(&sql).await {
+            Ok(stream) => {
+                if let Err(e) = stream.into_first_result().await {
+                    error = Some(e.to_string());
+                }
+            }
+            Err(e) => error = Some(e.to_string()),
+        }
+
+        let check = format!(
+            "SELECT LTRIM(RTRIM(Estatus)) AS Estatus FROM dbo.Gasto WHERE ID = {id}"
+        );
+        let estatus = match client.simple_query(&check).await {
+            Ok(stream) => match stream.into_first_result().await {
+                Ok(rows) => rows
+                    .first()
+                    .and_then(|row| row.get::<&str, _>("Estatus"))
+                    .map(|value| value.to_string()),
+                Err(e) => {
+                    return Err(format!(
+                        "El movimiento {id} se insertó, pero no se pudo verificar su estatus: {e}"
+                    ));
+                }
+            },
+            Err(e) => {
+                return Err(format!(
+                    "El movimiento {id} se insertó, pero no se pudo verificar su estatus: {e}"
+                ));
+            }
+        };
+
+        if estatus.as_deref() == Some("CONCLUIDO") {
+            if let Some(detalle) = error {
+                aviso = Some(format!(
+                    "El movimiento {id} quedó afectado, pero spAfectar reportó: {detalle}"
+                ));
+            }
+            continue;
+        }
+
+        if let Some(detalle) = error {
+            return Err(format!(
+                "El movimiento {id} se insertó, pero no se pudo afectar: {detalle}"
+            ));
+        }
+
+        return Err(format!(
+            "El movimiento {id} se insertó, pero quedó en estatus '{}'.",
+            estatus.unwrap_or_default()
+        ));
     }
-    Ok(())
+
+    Ok(aviso)
 }
 
 async fn insert_personal(
