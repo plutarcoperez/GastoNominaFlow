@@ -436,7 +436,7 @@ pub async fn lookup_providers(
                                     rfc_proveedor: None,
                                     nombre_proveedor: None,
                                     proyecto: None,
-                                    sin_proyecto: true,
+                                    sin_proyecto: false,
                                     procesado,
                                     conceptos_faltantes: faltantes,
                                     database_name: Some(database.clone()),

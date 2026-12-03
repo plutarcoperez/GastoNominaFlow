@@ -196,6 +196,7 @@ export function ResultsTable({
                           </Badge>
                         )}
                       {item.providerLookup?.sinProyecto &&
+                        item.providerLookup.proveedor &&
                         item.providerLookup.estado !== "sin_configuracion" &&
                         item.providerLookup.estado !== "error" && (
                           <Badge variant="warning" title="No tiene proyecto en Prov ni en ProvPoyecto">

@@ -287,6 +287,7 @@ function ProviderLookupSection({
               <Badge variant="danger">Falta concepto</Badge>
             )}
           {lookup?.sinProyecto &&
+            lookup.proveedor &&
             lookup.estado !== "sin_configuracion" &&
             lookup.estado !== "error" && (
               <Badge variant="warning">Sin proyecto</Badge>
