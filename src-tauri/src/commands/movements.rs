@@ -343,7 +343,8 @@ async fn load_snapshot(client: &mut SqlClient, rfcs: &[String]) -> Result<Snapsh
         let sql = format!(
             "SELECT Proveedor, RFC, Nombre, NombreCorto, Tipo, Proyecto \
              FROM Prov \
-             WHERE UPPER(LTRIM(RTRIM(RFC))) IN ({})",
+             WHERE UPPER(LTRIM(RTRIM(REPLACE(REPLACE(RFC, CHAR(13), ''), CHAR(10), '')))) \
+                   IN ({})",
             sql_in_list(&unique)
         );
         for row in query_rows(client, &sql).await? {
