@@ -259,11 +259,13 @@ function ProviderLookupSection({
 
   const mensaje = lookup
     ? lookup.mensaje ??
-      (lookup.sinProyecto
-        ? "El RFC existe en Prov, pero no tiene proyecto asignado."
-        : lookup.estado === "por_agregar"
-          ? "El RFC del receptor existe en dbo.Prov."
-          : "Sin detalle adicional.")
+      (lookup.conceptosFaltantes.length > 0
+        ? `Faltan ${lookup.conceptosFaltantes.length} concepto(s) en la tabla Concepto (Modulo='GAS').`
+        : lookup.sinProyecto
+          ? "El RFC existe en Prov, pero no tiene proyecto asignado."
+          : lookup.estado === "por_agregar"
+            ? "El RFC del receptor existe en dbo.Prov."
+            : "Sin detalle adicional.")
     : isSample
       ? "Datos de ejemplo: no se consulta SQL."
       : "Consultando dbo.Prov…";
@@ -280,6 +282,10 @@ function ProviderLookupSection({
         <div className="flex flex-wrap items-center gap-2">
           <ProviderLookupBadge lookup={lookup} sample={isSample} />
           {lookup?.procesado && <Badge variant="success">Procesado</Badge>}
+          {lookup?.conceptosFaltantes &&
+            lookup.conceptosFaltantes.length > 0 && (
+              <Badge variant="danger">Falta concepto</Badge>
+            )}
           {lookup?.sinProyecto &&
             lookup.estado !== "sin_configuracion" &&
             lookup.estado !== "error" && (
@@ -305,6 +311,19 @@ function ProviderLookupSection({
             label="Procesado en Intelisis"
             value={lookup.procesado ? "Sí" : "No"}
           />
+        </div>
+      )}
+
+      {lookup && lookup.conceptosFaltantes.length > 0 && (
+        <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <p className="font-medium">
+            Faltan conceptos en Concepto (Modulo='GAS'):
+          </p>
+          <ul className="mt-1 list-inside list-disc">
+            {lookup.conceptosFaltantes.map((concepto) => (
+              <li key={concepto}>{concepto}</li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

@@ -36,6 +36,10 @@ pub struct MovementQuery {
 pub enum MovementStatus {
     /// Todo listo para insertar.
     Listo,
+    /// El RFC del receptor no existe en Prov. No se crea automáticamente.
+    SinProveedor,
+    /// Faltan conceptos del XML en la tabla Concepto (Modulo = 'GAS').
+    ConceptoFaltante,
     /// El RFC existe en Prov con otro nombre (requiere revisión).
     Revisar,
     /// El proveedor no tiene proyecto asignado.
@@ -64,6 +68,8 @@ pub struct MovementPlan {
     pub proveedor: Option<ProviderPlan>,
     pub personal: Option<PersonalPlan>,
     pub movimientos: Vec<GastoPlan>,
+    /// Conceptos del XML que no existen en Concepto (Modulo = 'GAS').
+    pub conceptos_faltantes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -167,9 +173,6 @@ struct Snapshot {
     conceptos: HashSet<String>,
     proyectos: HashMap<String, Vec<(String, f64)>>,
     processed: HashSet<String>,
-    next_pro: i64,
-    /// Clave propuesta para cada RFC que no existe en Prov (una por RFC).
-    new_by_rfc: HashMap<String, String>,
 }
 
 /// Punto de entrada: calcula el plan sin ejecutar escrituras.
@@ -464,16 +467,6 @@ async fn load_snapshot(client: &mut SqlClient, rfcs: &[String]) -> Result<Snapsh
         }
     }
 
-    let max_pro = query_rows(
-        client,
-        "SELECT MAX(TRY_CAST(SUBSTRING(LTRIM(RTRIM(Proveedor)), 5, 20) AS INT)) AS MaxPro \
-         FROM Prov WHERE Proveedor LIKE 'PRO-%'",
-    )
-    .await?
-    .first()
-    .and_then(|r| r.get::<i32, _>("MaxPro"))
-    .unwrap_or(0) as i64;
-
     let has_control = query_rows(
         client,
         "SELECT CASE WHEN OBJECT_ID('dbo.GastoNominaXML') IS NULL THEN 0 ELSE 1 END AS Existe",
@@ -501,8 +494,6 @@ async fn load_snapshot(client: &mut SqlClient, rfcs: &[String]) -> Result<Snapsh
         conceptos,
         proyectos,
         processed,
-        next_pro: max_pro + 1,
-        new_by_rfc: HashMap::new(),
     })
 }
 
@@ -522,43 +513,73 @@ fn build_plan(
         .map(|v| v.trim().to_uppercase())
         .filter(|v| !v.is_empty());
 
-    let candidatos = snapshot.prov_by_rfc.get(&rfc).cloned().unwrap_or_default();
-    let (clave, nuevo, existente, revision) = match candidatos.first() {
-        Some(_) => {
-            let elegido = candidatos
+    // Conceptos del XML que deben existir en Concepto (Modulo='GAS').
+    let mut conceptos_xml: Vec<String> = nomina
+        .datos
+        .percepciones
+        .iter()
+        .map(|p| p.concepto.trim().to_string())
+        .chain(
+            nomina
+                .datos
+                .deducciones
                 .iter()
-                .find(|p| normalize(&p.nombre) == normalize(&empleado))
-                .unwrap_or(&candidatos[0]);
-            let revision = if normalize(&elegido.nombre) != normalize(&empleado) {
-                Some(format!(
-                    "El RFC existe en Prov con otro nombre: {} ({})",
-                    elegido.nombre, elegido.clave
-                ))
-            } else {
-                None
-            };
-            (elegido.clave.clone(), false, Some(elegido.clone()), revision)
-        }
-        None => {
-            let clave = snapshot
-                .new_by_rfc
-                .get(&rfc)
-                .cloned()
-                .unwrap_or_else(|| {
-                    let clave = format!("PRO-{:04}", snapshot.next_pro);
-                    snapshot.next_pro += 1;
-                    snapshot.new_by_rfc.insert(rfc.clone(), clave.clone());
-                    clave
-                });
-            (clave, true, None, None)
-        }
+                .map(|d| d.concepto.trim().to_string()),
+        )
+        .filter(|concepto| !concepto.is_empty())
+        .collect();
+    conceptos_xml.sort();
+    conceptos_xml.dedup();
+    let conceptos_faltantes: Vec<String> = conceptos_xml
+        .into_iter()
+        .filter(|concepto| !snapshot.conceptos.contains(concepto))
+        .collect();
+
+    let candidatos = snapshot.prov_by_rfc.get(&rfc).cloned().unwrap_or_default();
+
+    // El receptor debe existir en Prov; no se crea automáticamente.
+    if candidatos.is_empty() {
+        return MovementPlan {
+            uuid: query.uuid.clone(),
+            ruta_xml: query.ruta_xml.clone(),
+            archivo: nomina.nombre_archivo.clone(),
+            database_name: Some(database.to_string()),
+            empleado,
+            rfc,
+            estado: MovementStatus::SinProveedor,
+            mensaje: Some(
+                "El RFC del receptor no existe en Prov. No se agrega automáticamente."
+                    .to_string(),
+            ),
+            es_finiquito: is_finiquito(nomina),
+            avisos: Vec::new(),
+            proveedor: None,
+            personal: None,
+            movimientos: Vec::new(),
+            conceptos_faltantes,
+        };
+    }
+
+    let elegido = candidatos
+        .iter()
+        .find(|p| normalize(&p.nombre) == normalize(&empleado))
+        .unwrap_or(&candidatos[0]);
+    let revision = if normalize(&elegido.nombre) != normalize(&empleado) {
+        Some(format!(
+            "El RFC existe en Prov con otro nombre: {} ({})",
+            elegido.nombre, elegido.clave
+        ))
+    } else {
+        None
     };
+    let clave = elegido.clave.clone();
+    let existente = Some(elegido.clone());
 
     let nombres = split_name(&empleado, curp.as_deref()).0;
 
     let proveedor = ProviderPlan {
         clave: clave.clone(),
-        nuevo,
+        nuevo: false,
         nombre: existente
             .as_ref()
             .map(|p| p.nombre.clone())
@@ -592,20 +613,21 @@ fn build_plan(
     let finiquito = is_finiquito(nomina);
 
     let mut avisos = Vec::new();
-    if !nuevo {
-        if let Some(tipo) = proveedor.tipo_actual.as_deref() {
-            if !tipo.eq_ignore_ascii_case("Proveedor") {
-                avisos.push(format!("El proveedor existente tiene Tipo '{tipo}'."));
-            }
+    if let Some(tipo) = proveedor.tipo_actual.as_deref() {
+        if !tipo.eq_ignore_ascii_case("Proveedor") {
+            avisos.push(format!("El proveedor existente tiene Tipo '{tipo}'."));
         }
     }
-    if nuevo {
-        avisos.push(format!(
-            "Se dará de alta el proveedor {clave} (no tiene proyecto asignado)."
-        ));
-    }
 
-    let (estado, mensaje) = if let Some(mensaje) = revision {
+    let (estado, mensaje) = if !conceptos_faltantes.is_empty() {
+        (
+            MovementStatus::ConceptoFaltante,
+            Some(format!(
+                "Faltan conceptos en Concepto (Modulo='GAS'): {}.",
+                conceptos_faltantes.join(", ")
+            )),
+        )
+    } else if let Some(mensaje) = revision {
         (MovementStatus::Revisar, Some(mensaje))
     } else if proyectos.is_empty() {
         (
@@ -624,6 +646,11 @@ fn build_plan(
     if estado == MovementStatus::Revisar {
         avisos.push(
             "No se generará el movimiento hasta revisar el proveedor.".to_string(),
+        );
+    }
+    if estado == MovementStatus::ConceptoFaltante {
+        avisos.push(
+            "No se generará el movimiento hasta que existan los conceptos.".to_string(),
         );
     }
 
@@ -661,6 +688,7 @@ fn build_plan(
         proveedor: Some(proveedor),
         personal: Some(personal),
         movimientos,
+        conceptos_faltantes,
     }
 }
 
@@ -1070,6 +1098,7 @@ fn error_plan(
         proveedor: None,
         personal: None,
         movimientos: Vec::new(),
+        conceptos_faltantes: Vec::new(),
     }
 }
 
@@ -1344,17 +1373,9 @@ async fn insert_plan_inner(
     }
 
     let mut gasto_ids = Vec::new();
-    let mut conceptos_creados = Vec::new();
-    let mut creados: HashSet<String> = HashSet::new();
+    let conceptos_creados = Vec::new();
 
     for movimiento in &plan.movimientos {
-        for renglon in &movimiento.renglones {
-            if !renglon.concepto_existe && creados.insert(renglon.concepto.clone()) {
-                insert_concepto(client, &renglon.concepto, renglon.cont_uso.as_deref()).await?;
-                conceptos_creados.push(renglon.concepto.clone());
-            }
-        }
-
         let gasto_id = insert_gasto(client, movimiento).await?;
         gasto_ids.push(gasto_id);
 
@@ -1585,32 +1606,6 @@ async fn insert_gasto_d(
         .execute(sql, &params)
         .await
         .map_err(|e| format!("Error insertando en GastoD ({}): {e}", renglon.concepto))?;
-    Ok(())
-}
-
-async fn insert_concepto(
-    client: &mut SqlClient,
-    concepto: &str,
-    cont_uso: Option<&str>,
-) -> Result<(), String> {
-    let sql = "IF NOT EXISTS (SELECT 1 FROM dbo.Concepto WHERE Modulo = 'GAS' AND Concepto = @P1) \
-               INSERT INTO dbo.Concepto (\
-                 Modulo, Concepto, EsDeducible, Impuestos, Clase, SubClase, \
-                 ValidarPresupuesto, Tipo, PorcentajeDeducible, Descripcion, \
-                 MonedaCosto, ContUso, MFATipoDeducibilidad\
-               ) VALUES (\
-                 'GAS', @P1, 1, 16, 'REEMBOLSABLE', 'PERSONAL', 'No', 'Fijo', 100, \
-                 @P1, 'Pesos', @P2, 'deducible'\
-               )";
-
-    let concepto = concepto.to_string();
-    let cont_uso = cont_uso.map(|v| v.to_string());
-    let params: Vec<&dyn tiberius::ToSql> = vec![&concepto, &cont_uso];
-
-    client
-        .execute(sql, &params)
-        .await
-        .map_err(|e| format!("Error insertando el concepto '{concepto}': {e}"))?;
     Ok(())
 }
 

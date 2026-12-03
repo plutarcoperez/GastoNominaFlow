@@ -142,6 +142,8 @@ pub struct ProviderLookup {
     pub sin_proyecto: bool,
     /// El UUID ya está registrado en la tabla de control `GastoNominaXML`.
     pub procesado: bool,
+    /// Conceptos del XML que no existen en `Concepto` (Modulo = 'GAS').
+    pub conceptos_faltantes: Vec<String>,
     pub database_name: Option<String>,
     pub mensaje: Option<String>,
 }

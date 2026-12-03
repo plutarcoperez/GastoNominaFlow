@@ -166,6 +166,7 @@ export interface ProviderLookupResult {
   proyecto: string | null;
   sinProyecto: boolean;
   procesado: boolean;
+  conceptosFaltantes: string[];
   databaseName: string | null;
   mensaje: string | null;
 }
@@ -236,6 +237,8 @@ export interface NominaValidationUpdate {
 
 export type MovementStatus =
   | "listo"
+  | "sin_proveedor"
+  | "concepto_faltante"
   | "revisar"
   | "sin_proyecto"
   | "sin_configuracion"
@@ -332,6 +335,7 @@ export interface MovementPlan {
   proveedor: MovementProviderPlan | null;
   personal: MovementPersonalPlan | null;
   movimientos: MovementGastoPlan[];
+  conceptosFaltantes: string[];
 }
 
 export interface MovementInsertResult {

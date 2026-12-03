@@ -85,6 +85,7 @@ export function useNominaProcessing() {
               proyecto: null,
               sinProyecto: false,
               procesado: false,
+              conceptosFaltantes: [],
               databaseName: null,
               mensaje,
             }));

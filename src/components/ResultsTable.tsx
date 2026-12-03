@@ -186,6 +186,15 @@ export function ResultsTable({
                         lookup={item.providerLookup}
                         sample={isSample}
                       />
+                      {item.providerLookup?.conceptosFaltantes &&
+                        item.providerLookup.conceptosFaltantes.length > 0 && (
+                          <Badge
+                            variant="danger"
+                            title={`Faltan en Concepto (GAS): ${item.providerLookup.conceptosFaltantes.join(", ")}`}
+                          >
+                            Falta concepto
+                          </Badge>
+                        )}
                       {item.providerLookup?.sinProyecto &&
                         item.providerLookup.estado !== "sin_configuracion" &&
                         item.providerLookup.estado !== "error" && (

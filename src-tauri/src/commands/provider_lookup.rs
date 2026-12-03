@@ -5,6 +5,7 @@
 //! empleado se puede agregar a `Personal`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 use std::time::Duration;
 
 use tauri::State;
@@ -12,6 +13,7 @@ use tiberius::{AuthMethod, Client, Config as TiberiusConfig, EncryptionLevel};
 use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
+use crate::commands::nomina_parser::parse_nomina;
 use crate::models::validation::{
     ProviderEstado, ProviderLookup, ProviderQuery,
 };
@@ -210,6 +212,60 @@ async fn load_proyectos(client: &mut SqlClient) -> Result<HashSet<String>, Strin
     Ok(claves)
 }
 
+/// Conceptos existentes en `Concepto` para el módulo `GAS`.
+async fn load_conceptos(client: &mut SqlClient) -> Result<HashSet<String>, String> {
+    let stream = client
+        .simple_query("SELECT Concepto FROM dbo.Concepto WHERE Modulo = 'GAS'")
+        .await
+        .map_err(|e| format!("Error consultando dbo.Concepto: {e}"))?;
+
+    let rows = stream
+        .into_first_result()
+        .await
+        .map_err(|e| format!("Error leyendo dbo.Concepto: {e}"))?;
+
+    let mut conceptos = HashSet::new();
+    for row in rows {
+        if let Some(concepto) = row.get::<&str, _>("Concepto") {
+            let concepto = concepto.trim();
+            if !concepto.is_empty() {
+                conceptos.insert(concepto.to_string());
+            }
+        }
+    }
+
+    Ok(conceptos)
+}
+
+/// Conceptos del XML que no existen en la tabla `Concepto`.
+fn conceptos_faltantes(ruta: &str, existentes: &HashSet<String>) -> Vec<String> {
+    let Ok(nomina) = parse_nomina(Path::new(ruta)) else {
+        return Vec::new();
+    };
+
+    let mut conceptos: Vec<String> = nomina
+        .datos
+        .percepciones
+        .iter()
+        .map(|p| p.concepto.trim().to_string())
+        .chain(
+            nomina
+                .datos
+                .deducciones
+                .iter()
+                .map(|d| d.concepto.trim().to_string()),
+        )
+        .filter(|concepto| !concepto.is_empty())
+        .collect();
+
+    conceptos.sort();
+    conceptos.dedup();
+    conceptos
+        .into_iter()
+        .filter(|concepto| !existentes.contains(concepto))
+        .collect()
+}
+
 /// UUIDs ya procesados en la tabla de control (si existe).
 async fn load_procesados(client: &mut SqlClient) -> Result<HashSet<String>, String> {
     let stream = client
@@ -266,6 +322,7 @@ fn sin_configuracion(query: ProviderQuery, database: Option<String>, mensaje: &s
         proyecto: None,
         sin_proyecto: false,
         procesado: false,
+        conceptos_faltantes: Vec::new(),
         database_name: database,
         mensaje: Some(mensaje.to_string()),
     }
@@ -282,6 +339,7 @@ fn error_lookup(query: ProviderQuery, database: Option<String>, mensaje: String)
         proyecto: None,
         sin_proyecto: false,
         procesado: false,
+        conceptos_faltantes: Vec::new(),
         database_name: database,
         mensaje: Some(mensaje),
     }
@@ -341,10 +399,12 @@ pub async fn lookup_providers(
                 Ok(by_rfc) => {
                     let con_proyecto = load_proyectos(&mut client).await.unwrap_or_default();
                     let procesados = load_procesados(&mut client).await.unwrap_or_default();
+                    let conceptos = load_conceptos(&mut client).await.unwrap_or_default();
                     for query in group {
                         let rfc = query.rfc_receptor.trim().to_uppercase();
                         let procesado = procesados
                             .contains(&query.uuid.trim().to_uppercase());
+                        let faltantes = conceptos_faltantes(&query.ruta_xml, &conceptos);
                         match by_rfc.get(&rfc) {
                             Some((proveedor, nombre, proyecto)) => {
                                 let tiene_proyecto =
@@ -359,6 +419,7 @@ pub async fn lookup_providers(
                                     proyecto: proyecto.clone(),
                                     sin_proyecto: !tiene_proyecto,
                                     procesado,
+                                    conceptos_faltantes: faltantes.clone(),
                                     database_name: Some(database.clone()),
                                     mensaje: None,
                                 });
@@ -377,6 +438,7 @@ pub async fn lookup_providers(
                                     proyecto: None,
                                     sin_proyecto: true,
                                     procesado,
+                                    conceptos_faltantes: faltantes,
                                     database_name: Some(database.clone()),
                                     mensaje: Some(mensaje),
                                 });

@@ -7,6 +7,7 @@ import {
   Loader2,
   RefreshCcw,
   ShieldAlert,
+  UserX,
   X,
 } from "lucide-react";
 
@@ -40,6 +41,12 @@ const statusConfig: Record<
   }
 > = {
   listo: { label: "Listo", variant: "success", icon: CheckCircle2 },
+  sin_proveedor: { label: "Sin proveedor", variant: "warning", icon: UserX },
+  concepto_faltante: {
+    label: "Falta concepto",
+    variant: "danger",
+    icon: AlertTriangle,
+  },
   revisar: { label: "Revisar", variant: "warning", icon: ShieldAlert },
   sin_proyecto: { label: "Sin proyecto", variant: "warning", icon: FolderX },
   sin_configuracion: { label: "Sin config.", variant: "muted", icon: Database },
@@ -146,6 +153,8 @@ export function MovementsPreview({
       },
       {
         listo: 0,
+        sin_proveedor: 0,
+        concepto_faltante: 0,
         revisar: 0,
         sin_proyecto: 0,
         sin_configuracion: 0,
@@ -255,6 +264,16 @@ export function MovementsPreview({
             <div className="flex flex-col gap-5">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant="success">{counts.listo} listos</Badge>
+                {counts.sin_proveedor > 0 && (
+                  <Badge variant="warning">
+                    {counts.sin_proveedor} sin proveedor
+                  </Badge>
+                )}
+                {counts.concepto_faltante > 0 && (
+                  <Badge variant="danger">
+                    {counts.concepto_faltante} con concepto faltante
+                  </Badge>
+                )}
                 {counts.revisar > 0 && (
                   <Badge variant="warning">{counts.revisar} por revisar</Badge>
                 )}
@@ -528,6 +547,19 @@ function MovementDetail({ plan }: { plan: MovementPlan }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {plan.conceptosFaltantes.length > 0 && (
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <p className="font-medium">
+            Faltan conceptos en Concepto (Modulo='GAS'):
+          </p>
+          <ul className="mt-1 list-inside list-disc">
+            {plan.conceptosFaltantes.map((concepto) => (
+              <li key={concepto}>{concepto}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
