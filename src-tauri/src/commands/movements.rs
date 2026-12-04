@@ -135,6 +135,7 @@ pub struct GastoPlan {
     pub mov: String,
     pub usuario: String,
     pub observaciones: String,
+    pub referencia: String,
     pub estatus: String,
     pub acreedor: String,
     pub clase: String,
@@ -766,7 +767,9 @@ fn build_gasto(
 ) -> GastoPlan {
     let factor = porcentaje / 100.0;
     let importe = round2(nomina.total * factor);
-    let observaciones = truncate(&build_observaciones(nomina, nombres, finiquito), 100);
+    let base_observaciones = build_observaciones(nomina, nombres, finiquito);
+    let observaciones = with_proyecto(&base_observaciones, proyecto, 100);
+    let referencia = with_proyecto(&base_observaciones, proyecto, 50);
     let cont_uso = snapshot.cont_uso.get(&normalize(proyecto)).cloned();
 
     let mut renglones: Vec<GastoDPlan> = Vec::new();
@@ -840,6 +843,7 @@ fn build_gasto(
         mov: MOV.to_string(),
         usuario: USUARIO.to_string(),
         observaciones,
+        referencia,
         estatus: ESTATUS.to_string(),
         acreedor: clave.to_string(),
         clase: CLASE.to_string(),
@@ -875,6 +879,21 @@ fn build_observaciones(nomina: &Nomina, nombres: &str, finiquito: bool) -> Strin
         }
         _ => format!("{nombres} NOM"),
     }
+}
+
+/// Agrega " - <proyecto>" al final. Si hay que truncar, recorta la parte
+/// variable para que el nombre del proyecto nunca se pierda.
+fn with_proyecto(base: &str, proyecto: &str, max: usize) -> String {
+    let proyecto = proyecto.trim();
+    if proyecto.is_empty() {
+        return truncate(base, max);
+    }
+    let suffix = format!(" - {proyecto}");
+    let suffix_len = suffix.chars().count();
+    if suffix_len >= max {
+        return truncate(&suffix, max);
+    }
+    format!("{}{}", truncate(base, max - suffix_len), suffix)
 }
 
 /// Regla del SAT: se considera separación/indemnización cuando el régimen es
@@ -1384,9 +1403,8 @@ async fn insert_plan_inner(
         let gasto_id = insert_gasto(client, movimiento).await?;
         gasto_ids.push(gasto_id);
 
-        let referencia = truncate(&movimiento.observaciones, 50);
         for renglon in &movimiento.renglones {
-            insert_gasto_d(client, gasto_id, renglon, &referencia).await?;
+            insert_gasto_d(client, gasto_id, renglon, &movimiento.referencia).await?;
         }
     }
 
@@ -1684,5 +1702,17 @@ mod tests {
     fn formatea_observacion_normal() {
         let fecha = NaiveDate::from_ymd_opt(2026, 9, 27).unwrap();
         assert_eq!(fmt_dd_mmm_yy(fecha), "27 sep 26");
+    }
+
+    #[test]
+    fn conserva_el_proyecto_al_truncar() {
+        let obs = "JOSE GUADALUPE PEREZ GONZALEZ NOM del 16 al 30 nov 26";
+        let referencia = with_proyecto(obs, "HILVANA", 50);
+        assert!(referencia.ends_with(" - HILVANA"));
+        assert_eq!(referencia.chars().count(), 50);
+        assert_eq!(
+            with_proyecto("AURORA NOM", "HILVANA", 100),
+            "AURORA NOM - HILVANA"
+        );
     }
 }
