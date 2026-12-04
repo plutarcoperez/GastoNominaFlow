@@ -1,8 +1,12 @@
 //! Simulación de los movimientos de Gasto Nómina.
 //!
 //! Calcula, **sin escribir en la base de datos**, lo que se insertaría en
-//! `Prov`, `Personal`, `Gasto`, `GastoD` y `Concepto` para cada XML.
+//! `Personal`, `Gasto` y `GastoD` para cada XML.
 //! Sirve para revisar el resultado antes de habilitar la inserción real.
+//!
+//! Regla de escritura: `Prov` y `Concepto` son de **solo lectura**; el proceso
+//! nunca inserta ni modifica registros ahí. Solo escribe en `Personal`,
+//! `Gasto`, `GastoD` y `GastoNominaXML` (y limpia `PersonalCfg` huérfano).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
