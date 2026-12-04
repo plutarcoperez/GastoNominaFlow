@@ -581,7 +581,7 @@ fn build_plan(
     let clave = elegido.clave.clone();
     let existente = Some(elegido.clone());
 
-    let nombres = split_name(&empleado, curp.as_deref()).0;
+    let nombres = first_word(&split_name(&empleado, curp.as_deref()).0);
 
     let proveedor = ProviderPlan {
         clave: clave.clone(),
@@ -1702,6 +1702,13 @@ mod tests {
     fn formatea_observacion_normal() {
         let fecha = NaiveDate::from_ymd_opt(2026, 9, 27).unwrap();
         assert_eq!(fmt_dd_mmm_yy(fecha), "27 sep 26");
+    }
+
+    #[test]
+    fn usa_solo_el_primer_nombre() {
+        assert_eq!(first_word("JOSE GUADALUPE"), "JOSE");
+        assert_eq!(first_word("DIANA CAROLINA"), "DIANA");
+        assert_eq!(first_word("ANGEL"), "ANGEL");
     }
 
     #[test]
