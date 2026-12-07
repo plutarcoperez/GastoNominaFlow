@@ -1,7 +1,7 @@
 {
   "name": "gasto-nomina-flow",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "description": "GastoNominaFlow - Lectura y validación de CFDI de nómina (Nómina 1.2) para generar movimientos de Gasto Nómina en Intelisis.",
   "scripts": {
