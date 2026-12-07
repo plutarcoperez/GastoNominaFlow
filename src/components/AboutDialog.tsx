@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Briefcase,
+  Check,
   CheckCircle2,
   Code2,
+  Copy,
   Download,
+  LifeBuoy,
   Loader2,
   Mail,
   Phone,
@@ -16,7 +20,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { isTauri } from "@/lib/tauri";
+import { getAppConfig, getDbConfig, isTauri } from "@/lib/tauri";
 
 interface AboutDialogProps {
   open: boolean;
@@ -44,6 +48,17 @@ const TEAM = [
   },
 ] as const;
 
+const REPORT_TO =
+  "izahernandez2712@gmail.com,plutarco.perez.flores@hotmail.com";
+
+function systemInfo(): string {
+  const ua = navigator.userAgent;
+  const full = ua.match(/Windows NT [\d.]+; (?:Win64; )?(?:x64|ARM64)/i);
+  if (full) return full[0];
+  const nt = ua.match(/Windows NT [\d.]+/i);
+  return nt ? nt[0] : navigator.platform || "Windows";
+}
+
 /**
  * Información de la aplicación. ATK es el propietario del desarrollo.
  */
@@ -53,6 +68,9 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
   const [available, setAvailable] = useState<string | null>(null);
   const [upToDate, setUpToDate] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bases, setBases] = useState<string[]>([]);
+  const [folder, setFolder] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!open || !isTauri) return;
@@ -61,6 +79,23 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
       .catch(() => {
         /* en modo web no hay versión de Tauri */
       });
+    getDbConfig()
+      .then((cfg) => {
+        const names = Array.from(
+          new Set(cfg.entries.map((entry) => entry.name.trim())),
+        )
+          .filter(Boolean)
+          .sort();
+        setBases(names);
+      })
+      .catch(() => {
+        /* sin configuración de bases */
+      });
+    getAppConfig()
+      .then((cfg) => setFolder(cfg.defaultFolder))
+      .catch(() => {
+        /* sin carpeta configurada */
+      });
   }, [open]);
 
   useEffect(() => {
@@ -68,6 +103,7 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
     setAvailable(null);
     setUpToDate(false);
     setError(null);
+    setCopied(false);
     const handler = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -96,6 +132,38 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setChecking(false);
+    }
+  };
+
+  const buildSummary = () =>
+    [
+      `Versión: ${version}`,
+      `Sistema: ${systemInfo()}`,
+      `Carpeta: ${folder?.trim() || "no configurada"}`,
+      `Bases configuradas: ${bases.length ? bases.join(", ") : "ninguna"}`,
+      `Fecha: ${new Date().toLocaleString("es-MX")}`,
+    ].join("\n");
+
+  const handleReport = () => {
+    const body = [
+      "Describe el problema (qué hiciste, qué esperabas y qué pasó):",
+      "",
+      "",
+      "--- Datos técnicos (no borrar) ---",
+      buildSummary(),
+    ].join("\n");
+    const subject = `[GastoNominaFlow] Reporte de problema - v${version}`;
+    const url = `mailto:${REPORT_TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    void openUrl(url);
+  };
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(buildSummary());
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
     }
   };
 
@@ -213,6 +281,35 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="rounded-lg border border-border p-3">
+            <p className="flex items-center gap-1.5 text-xs font-semibold">
+              <LifeBuoy className="size-3.5 text-primary" />
+              ¿Problemas con la aplicación?
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Abre tu correo con el asunto y los datos técnicos ya incluidos
+              (versión, Windows y bases configuradas).
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" onClick={handleReport}>
+                <Mail className="size-4" />
+                Reportar un problema
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleCopy()}
+              >
+                {copied ? (
+                  <Check className="size-4" />
+                ) : (
+                  <Copy className="size-4" />
+                )}
+                {copied ? "Copiado" : "Copiar datos técnicos"}
+              </Button>
+            </div>
           </div>
 
           <p className="rounded-lg bg-primary/5 px-3 py-2 text-center text-[11px] font-medium text-muted-foreground ring-1 ring-primary/10">
