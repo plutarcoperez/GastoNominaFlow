@@ -2,10 +2,15 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import {
+  Briefcase,
   CheckCircle2,
+  Code2,
   Download,
   Loader2,
+  Mail,
+  Phone,
   RefreshCw,
+  Users,
   X,
 } from "lucide-react";
 
@@ -17,6 +22,27 @@ interface AboutDialogProps {
   open: boolean;
   onClose: () => void;
 }
+
+const TEAM = [
+  {
+    area: "Consultoría y Gestión del Proyecto",
+    name: "Isabel Hernández",
+    description: "Estrategia, alcance y relación con el cliente",
+    email: "izahernandez2712@gmail.com",
+    phone: "+52 477 266 3632",
+    phoneHref: "tel:+524772663632",
+    Icon: Briefcase,
+  },
+  {
+    area: "Desarrollo y Soporte Técnico",
+    name: "Plutarco Pérez Flores",
+    description: "Arquitectura de software, programación y mantenimiento",
+    email: "plutarco.perez.flores@hotmail.com",
+    phone: "+52 22 123 7155",
+    phoneHref: "tel:+52221237155",
+    Icon: Code2,
+  },
+] as const;
 
 /**
  * Información de la aplicación. ATK es el propietario del desarrollo.
@@ -79,7 +105,7 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
         className="animate-fade-in absolute inset-0 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="animate-slide-in relative w-full max-w-md overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
+      <div className="animate-slide-in relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-surface shadow-2xl">
         <div className="flex justify-end p-3">
           <button
             type="button"
@@ -151,7 +177,49 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
             )}
           </div>
 
-          <p className="pt-2 text-[11px] text-muted-foreground">
+          <div className="space-y-2 border-t border-border pt-3">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <Users className="size-3.5" />
+              Nuestro Equipo de Trabajo
+            </p>
+            {TEAM.map((member) => (
+              <div
+                key={member.email}
+                className="rounded-lg border border-border bg-background/40 p-3"
+              >
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <member.Icon className="size-3.5 text-primary" />
+                  {member.area}
+                </p>
+                <p className="mt-1 font-medium">{member.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {member.description}
+                </p>
+                <div className="mt-2 flex flex-col gap-1 text-xs">
+                  <a
+                    href={`mailto:${member.email}`}
+                    className="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-primary hover:underline"
+                  >
+                    <Mail className="size-3.5" />
+                    {member.email}
+                  </a>
+                  <a
+                    href={member.phoneHref}
+                    className="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-primary hover:underline"
+                  >
+                    <Phone className="size-3.5" />
+                    {member.phone}
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <p className="rounded-lg bg-primary/5 px-3 py-2 text-center text-[11px] font-medium text-muted-foreground ring-1 ring-primary/10">
+            Sistema desarrollado a medida para ATENTIK ADMINISTRACIÓN
+          </p>
+
+          <p className="text-[11px] text-muted-foreground">
             © {new Date().getFullYear()} ATENTIK Administración. Todos los
             derechos reservados.
           </p>
