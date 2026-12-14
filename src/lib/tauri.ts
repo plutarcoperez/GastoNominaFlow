@@ -7,6 +7,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type {
   AppConfig,
   DbConfig,
+  DbConnectionInfo,
   DbMapping,
   FolderPreview,
   MovementInsertResult,
@@ -84,6 +85,11 @@ export function saveDbConfig(entries: DbMapping[]): Promise<DbConfig> {
 /** Recarga `db_config.json` desde disco (descarta cambios sin guardar). */
 export function reloadDbConfig(): Promise<DbConfig> {
   return invoke<DbConfig>("reload_db_config");
+}
+
+/** Servidor SQL y archivos de configuración que usa la app (sin contraseña). */
+export function getDbConnectionInfo(): Promise<DbConnectionInfo> {
+  return invoke<DbConnectionInfo>("get_db_connection_info");
 }
 
 /** Abre el diálogo nativo para seleccionar una carpeta. */

@@ -4,10 +4,10 @@ import { AlertCircle, Check, Plus, RotateCcw, Save, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isValidRfc, normalizeRfc } from "@/lib/projects";
-import { isTauri } from "@/lib/tauri";
+import { isTauri, getDbConnectionInfo } from "@/lib/tauri";
 import { formatearMensajeError } from "@/lib/utils";
 import { useDbConfigStore } from "@/stores/dbConfigStore";
-import type { DbMapping } from "@/types";
+import type { DbConnectionInfo, DbMapping } from "@/types";
 
 /** Normaliza el nombre de una base para comparar duplicados. */
 function normalizeName(name: string): string {
@@ -59,6 +59,16 @@ export function DatabaseSettings() {
   const [rfc, setRfc] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
+  const [connection, setConnection] = useState<DbConnectionInfo | null>(null);
+
+  useEffect(() => {
+    if (!isTauri) return;
+    getDbConnectionInfo()
+      .then(setConnection)
+      .catch(() => {
+        /* sin datos de conexión */
+      });
+  }, []);
 
   useEffect(() => {
     if (!config) return;
@@ -137,6 +147,30 @@ export function DatabaseSettings() {
         archivo <span className="font-mono">.env</span>. El mapeo se guarda en{" "}
         <span className="font-mono">db_config.json</span>.
       </p>
+
+      {connection && (
+        <div className="mb-3 rounded-lg border border-border bg-background/40 p-3 text-xs">
+          <p>
+            <span className="text-muted-foreground">Servidor SQL: </span>
+            <span className="font-medium">
+              {connection.configured
+                ? `${connection.server}:${connection.port}`
+                : "Sin configurar"}
+            </span>
+          </p>
+          <p className="mt-1 break-all text-[11px] text-muted-foreground">
+            .env: {connection.envSource ?? "no encontrado"}
+          </p>
+          <p className="break-all text-[11px] text-muted-foreground">
+            db_config.json: {connection.dbConfigSource ?? "no encontrado"}
+          </p>
+          {!connection.configured && (
+            <p className="mt-1 text-[11px] text-destructive">
+              Sin conexión SQL configurada.
+            </p>
+          )}
+        </div>
+      )}
 
       {!isTauri && (
         <p className="mb-3 rounded-md border border-warning/30 bg-warning/10 p-2 text-xs text-warning-foreground dark:text-warning">

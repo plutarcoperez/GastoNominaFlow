@@ -218,6 +218,18 @@ export interface DbConfig {
   loaded: boolean;
 }
 
+export interface DbConnectionInfo {
+  configured: boolean;
+  server: string;
+  port: number;
+  user: string;
+  hasPassword: boolean;
+  encryption: string;
+  trustServerCertificate: boolean;
+  envSource: string | null;
+  dbConfigSource: string | null;
+}
+
 export interface ProgressPayload {
   current: number;
   total: number;

@@ -14,13 +14,20 @@ import {
   Mail,
   Phone,
   RefreshCw,
+  Server,
   Users,
   X,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getAppConfig, getDbConfig, isTauri } from "@/lib/tauri";
+import {
+  getAppConfig,
+  getDbConfig,
+  getDbConnectionInfo,
+  isTauri,
+} from "@/lib/tauri";
+import type { DbConnectionInfo } from "@/types";
 
 interface AboutDialogProps {
   open: boolean;
@@ -70,6 +77,7 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
   const [error, setError] = useState<string | null>(null);
   const [bases, setBases] = useState<string[]>([]);
   const [folder, setFolder] = useState<string | null>(null);
+  const [connection, setConnection] = useState<DbConnectionInfo | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -95,6 +103,11 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
       .then((cfg) => setFolder(cfg.defaultFolder))
       .catch(() => {
         /* sin carpeta configurada */
+      });
+    getDbConnectionInfo()
+      .then(setConnection)
+      .catch(() => {
+        /* sin datos de conexión */
       });
   }, [open]);
 
@@ -211,6 +224,35 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
             label="Actualizaciones"
             value="Automáticas desde el repositorio de releases"
           />
+
+          <div className="rounded-lg border border-border bg-background/40 p-3">
+            <p className="flex items-center gap-1.5 text-xs font-semibold">
+              <Server className="size-3.5 text-primary" />
+              Conexión a Intelisis
+            </p>
+            <div className="mt-2 space-y-1 text-xs">
+              <Row
+                label="Servidor SQL"
+                value={
+                  connection?.configured
+                    ? `${connection.server}:${connection.port}`
+                    : "Sin configurar"
+                }
+              />
+              <Row label="Usuario SQL" value={connection?.user || "—"} />
+            </div>
+            <p className="mt-2 break-all text-[11px] text-muted-foreground">
+              .env: {connection?.envSource ?? "no encontrado"}
+            </p>
+            <p className="break-all text-[11px] text-muted-foreground">
+              db_config.json: {connection?.dbConfigSource ?? "no encontrado"}
+            </p>
+            {connection && !connection.configured && (
+              <p className="mt-1 text-[11px] text-destructive">
+                Sin conexión SQL configurada.
+              </p>
+            )}
+          </div>
 
           <div className="pt-1">
             <Button

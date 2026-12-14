@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
+use serde::Serialize;
 use tauri::State;
 use tiberius::{AuthMethod, Client, Config as TiberiusConfig, EncryptionLevel};
 use tokio::net::TcpStream;
@@ -41,12 +42,12 @@ fn env_or(keys: &[&str], default: &str) -> String {
 
 /// Configuración de conexión a SQL Server, leída del `.env`.
 pub(crate) struct SqlConfig {
-    server: String,
-    port: u16,
-    user: String,
-    password: String,
-    trust_server_certificate: bool,
-    encryption: String,
+    pub(crate) server: String,
+    pub(crate) port: u16,
+    pub(crate) user: String,
+    pub(crate) password: String,
+    pub(crate) trust_server_certificate: bool,
+    pub(crate) encryption: String,
 }
 
 impl SqlConfig {
@@ -78,6 +79,46 @@ impl SqlConfig {
             "not_supported" | "notsupported" | "none" => EncryptionLevel::NotSupported,
             _ => EncryptionLevel::Required,
         }
+    }
+}
+
+/// Datos de conexión visibles en la interfaz (nunca expone la contraseña).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbConnectionInfo {
+    pub configured: bool,
+    pub server: String,
+    pub port: u16,
+    pub user: String,
+    pub has_password: bool,
+    pub encryption: String,
+    pub trust_server_certificate: bool,
+    /// `.env` de mayor prioridad que se cargó al iniciar.
+    pub env_source: Option<String>,
+    /// `db_config.json` en uso.
+    pub db_config_source: Option<String>,
+}
+
+/// Indica a qué servidor SQL apunta la app y qué archivos de configuración usa.
+#[tauri::command]
+pub fn get_db_connection_info(state: State<'_, AppState>) -> DbConnectionInfo {
+    let config = SqlConfig::from_env();
+    let db_config_source = state
+        .db_config
+        .read()
+        .ok()
+        .and_then(|store| store.catalog().source_path);
+
+    DbConnectionInfo {
+        configured: config.is_configured(),
+        server: config.server.trim().to_string(),
+        port: config.port,
+        user: config.user.trim().to_string(),
+        has_password: !config.password.is_empty(),
+        encryption: config.encryption.trim().to_string(),
+        trust_server_certificate: config.trust_server_certificate,
+        env_source: crate::env_source().map(|path| path.to_string_lossy().to_string()),
+        db_config_source,
     }
 }
 

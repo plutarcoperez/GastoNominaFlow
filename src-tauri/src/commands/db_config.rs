@@ -53,30 +53,36 @@ impl Default for DbConfigStore {
 }
 
 impl DbConfigStore {
-    /// Carga `db_config.json` de la ruta configurada o del directorio de trabajo.
+    /// Carga `db_config.json` buscando, en orden:
+    /// 1. La ruta forzada por `GASTONOMINAFLOW_DB_CONFIG_FILE`.
+    /// 2. Junto al ejecutable.
+    /// 3. `%APPDATA%\GastoNominaFlow\db_config.json`.
+    /// 4. La carpeta actual (desarrollo).
     pub fn load() -> Self {
-        let target = target_path();
+        let mut candidates = Vec::new();
+        if let Some(path) = env_config_path() {
+            candidates.push(path);
+        }
+        if let Some(path) = exe_dir_config_path() {
+            candidates.push(path);
+        }
+        candidates.push(cache::data_dir().join("db_config.json"));
+        candidates.push(PathBuf::from("db_config.json"));
+        Self::load_from(&candidates)
+    }
 
-        if target.is_file() {
-            if let Some(entries) = read_file(&target) {
+    fn load_from(candidates: &[PathBuf]) -> Self {
+        for path in candidates {
+            if !path.is_file() {
+                continue;
+            }
+            if let Some(entries) = read_file(path) {
                 return Self {
                     map: normalize_entries(entries),
-                    source_path: Some(target),
+                    source_path: Some(path.clone()),
                 };
             }
         }
-
-        // En desarrollo también se acepta un db_config.json junto al proyecto.
-        let cwd = PathBuf::from("db_config.json");
-        if cwd.is_file() {
-            if let Some(entries) = read_file(&cwd) {
-                return Self {
-                    map: normalize_entries(entries),
-                    source_path: Some(cwd),
-                };
-            }
-        }
-
         Self {
             map: BTreeMap::new(),
             source_path: None,
@@ -149,15 +155,34 @@ fn lock_error() -> String {
     "No se pudo acceder a la configuración de bases de datos.".to_string()
 }
 
-/// Ruta objetivo de escritura: variable de entorno o directorio de datos.
+/// Ruta de escritura cuando aún no hay archivo cargado:
+/// variable de entorno, junto al ejecutable (producción) o `%APPDATA%`.
 fn target_path() -> PathBuf {
-    if let Ok(value) = std::env::var("GASTONOMINAFLOW_DB_CONFIG_FILE") {
-        let value = value.trim();
-        if !value.is_empty() {
-            return PathBuf::from(value);
+    if let Some(path) = env_config_path() {
+        return path;
+    }
+    if !cfg!(debug_assertions) {
+        if let Some(path) = exe_dir_config_path() {
+            return path;
         }
     }
     cache::data_dir().join("db_config.json")
+}
+
+/// Ruta de `db_config.json` junto al ejecutable.
+fn exe_dir_config_path() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("db_config.json")))
+}
+
+/// Ruta forzada por `GASTONOMINAFLOW_DB_CONFIG_FILE`.
+fn env_config_path() -> Option<PathBuf> {
+    std::env::var("GASTONOMINAFLOW_DB_CONFIG_FILE")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 /// Lee y deserializa `db_config.json`; `None` si falta o es inválido.
@@ -286,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn guarda_y_relee_configuracion() {
+    fn carga_y_relee_configuracion() {
         let dir = std::env::temp_dir().join(format!(
             "gastomina_dbconfig_{}",
             std::time::SystemTime::now()
@@ -308,6 +333,44 @@ mod tests {
 
         let reloaded = read_file(&path).expect("debe releer");
         assert_eq!(reloaded.len(), 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prioriza_el_db_config_junto_al_ejecutable() {
+        let dir = std::env::temp_dir().join(format!(
+            "gastomina_dbconfig_orden_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let exe_path = dir.join("exe_db_config.json");
+        let appdata_path = dir.join("appdata_db_config.json");
+        write_file(
+            &exe_path,
+            &normalize_entries(vec![entry("AAD131128U36", "ADATENTIK")]),
+        )
+        .unwrap();
+        write_file(
+            &appdata_path,
+            &normalize_entries(vec![entry("ADE140108QI9", "DESA")]),
+        )
+        .unwrap();
+
+        let store = DbConfigStore::load_from(&[exe_path.clone(), appdata_path.clone()]);
+        assert_eq!(
+            store.database_name_for_rfc("AAD131128U36").as_deref(),
+            Some("ADATENTIK")
+        );
+        assert!(store.database_name_for_rfc("ADE140108QI9").is_none());
+
+        let fallback = DbConfigStore::load_from(&[dir.join("no_existe.json"), appdata_path]);
+        assert_eq!(
+            fallback.database_name_for_rfc("ADE140108QI9").as_deref(),
+            Some("DESA")
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
