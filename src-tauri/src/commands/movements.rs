@@ -136,6 +136,7 @@ pub struct GastoPlan {
     pub usuario: String,
     pub observaciones: String,
     pub referencia: String,
+    pub fecha_emision: String,
     pub estatus: String,
     pub acreedor: String,
     pub clase: String,
@@ -844,6 +845,7 @@ fn build_gasto(
         usuario: USUARIO.to_string(),
         observaciones,
         referencia,
+        fecha_emision: fecha_sin_hora(nomina.fecha_timbrado.as_deref(), &nomina.fecha_emision),
         estatus: ESTATUS.to_string(),
         acreedor: clave.to_string(),
         clase: CLASE.to_string(),
@@ -879,6 +881,22 @@ fn build_observaciones(nomina: &Nomina, nombres: &str, finiquito: bool) -> Strin
         }
         _ => format!("{nombres} NOM"),
     }
+}
+
+/// Fecha de timbrado sin hora (`YYYY-MM-DD`). Si no viene, usa la fecha de
+/// emisión del CFDI; si ninguna es válida, la fecha actual.
+fn fecha_sin_hora(timbrado: Option<&str>, emision: &str) -> String {
+    let raw = timbrado
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| emision.trim());
+    if let Some(date) = raw
+        .get(..10)
+        .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+    {
+        return date.format("%Y-%m-%d").to_string();
+    }
+    Local::now().date_naive().format("%Y-%m-%d").to_string()
 }
 
 /// Agrega " - <proyecto>" al final. Si hay que truncar, recorta la parte
@@ -1567,7 +1585,7 @@ async fn insert_gasto(
                  Observaciones, Estatus, Acreedor, Clase, Subclase, FormaPago, \
                  Condicion, Importe, Retencion, Impuestos, Sucursal, FechaRequerida\
                ) OUTPUT INSERTED.ID VALUES (\
-                 @P1, 'Gasto Nomina', GETDATE(), @P2, 'Pesos', 1, 'VGARCIA', @P3, \
+                 @P1, 'Gasto Nomina', CONVERT(datetime, REPLACE(@P8, '-', ''), 112), @P2, 'Pesos', 1, 'VGARCIA', @P3, \
                  'SINAFECTAR', @P4, 'REEMBOLSABLE', 'PERSONAL', @P5, @P6, @P7, \
                  0, 0, 0, GETDATE()\
                )";
@@ -1581,6 +1599,7 @@ async fn insert_gasto(
         &movimiento.forma_pago,
         &movimiento.condicion,
         &importe,
+        &movimiento.fecha_emision,
     ];
 
     let stream = client
@@ -1702,6 +1721,15 @@ mod tests {
     fn formatea_observacion_normal() {
         let fecha = NaiveDate::from_ymd_opt(2026, 9, 27).unwrap();
         assert_eq!(fmt_dd_mmm_yy(fecha), "27 sep 26");
+    }
+
+    #[test]
+    fn fecha_emision_toma_la_fecha_de_timbrado_sin_hora() {
+        assert_eq!(
+            fecha_sin_hora(Some("2026-11-30T23:59:12"), "2026-12-01T00:00:00"),
+            "2026-11-30"
+        );
+        assert_eq!(fecha_sin_hora(None, "2026-12-01T00:00:00"), "2026-12-01");
     }
 
     #[test]

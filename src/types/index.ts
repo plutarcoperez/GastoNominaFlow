@@ -326,6 +326,7 @@ export interface MovementGastoPlan {
   usuario: string;
   observaciones: string;
   referencia: string;
+  fechaEmision: string;
   estatus: string;
   acreedor: string;
   clase: string;
