@@ -365,3 +365,15 @@ export interface MovementInsertResult {
   conceptosCreados: string[];
   afectado: boolean;
 }
+
+export interface HistoryCleanupBase {
+  database: string;
+  cancelados: number;
+  eliminados: number;
+  controlLimpiado: number;
+  errores: string[];
+}
+
+export interface HistoryCleanupResult {
+  bases: HistoryCleanupBase[];
+}

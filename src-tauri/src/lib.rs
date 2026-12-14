@@ -147,6 +147,7 @@ pub fn run() {
             commands::provider_lookup::lookup_providers,
             commands::movements::preview_movements,
             commands::movements::generate_movements,
+            commands::movements::limpiar_historial,
             commands::sat_validator::validate_nomina_with_sat,
         ])
         .run(tauri::generate_context!())

@@ -10,6 +10,7 @@ import type {
   DbConnectionInfo,
   DbMapping,
   FolderPreview,
+  HistoryCleanupResult,
   MovementInsertResult,
   MovementPlan,
   NominaValidationUpdate,
@@ -90,6 +91,11 @@ export function reloadDbConfig(): Promise<DbConfig> {
 /** Servidor SQL y archivos de configuración que usa la app (sin contraseña). */
 export function getDbConnectionInfo(): Promise<DbConnectionInfo> {
   return invoke<DbConnectionInfo>("get_db_connection_info");
+}
+
+/** Cancela CONCLUIDO, elimina SINAFECTAR y limpia GastoNominaXML en las bases configuradas. */
+export function limpiarHistorial(): Promise<HistoryCleanupResult> {
+  return invoke<HistoryCleanupResult>("limpiar_historial");
 }
 
 /** Abre el diálogo nativo para seleccionar una carpeta. */

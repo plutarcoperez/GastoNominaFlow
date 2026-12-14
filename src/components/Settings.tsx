@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { FolderOpen, Moon, Sun, X } from "lucide-react";
 
 import { DatabaseSettings } from "@/components/DatabaseSettings";
+import { HistorySettings } from "@/components/HistorySettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -124,6 +125,9 @@ export function Settings({ open, onClose }: SettingsProps) {
                 : "Modo simulación: solo se calcula el plan; no se escribe nada en Intelisis."}
             </p>
           </section>
+
+          {/* Historial de pruebas */}
+          <HistorySettings />
 
           {/* Carpeta por defecto */}
           <section>

@@ -1328,20 +1328,302 @@ fn omitted_result(
     }
 }
 
+/// Resultado de la limpieza del historial de pruebas en una base.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorialBaseResult {
+    pub database: String,
+    pub cancelados: usize,
+    pub eliminados: usize,
+    pub control_limpiado: usize,
+    pub errores: Vec<String>,
+}
+
+/// Resultado de la limpieza del historial en todas las bases configuradas.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorialLimpiezaResult {
+    pub bases: Vec<HistorialBaseResult>,
+}
+
+/// Limpia el historial de pruebas: cancela los gastos `CONCLUIDO` creados por
+/// la app, elimina los `SINAFECTAR` y borra el control `GastoNominaXML`.
+#[tauri::command]
+pub async fn limpiar_historial(
+    state: State<'_, AppState>,
+) -> Result<HistorialLimpiezaResult, String> {
+    let config = SqlConfig::from_env();
+    if !config.is_configured() {
+        return Err("No hay conexión SQL configurada en el .env.".to_string());
+    }
+    if let Some(error) = &config.password_error {
+        return Err(error.clone());
+    }
+
+    let bases = {
+        let store = state
+            .db_config
+            .read()
+            .map_err(|_| "No se pudo leer la configuración de bases de datos.".to_string())?;
+        let mut names: Vec<String> = store
+            .catalog()
+            .entries
+            .into_iter()
+            .map(|entry| entry.name.trim().to_uppercase())
+            .filter(|name| !name.is_empty())
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    };
+
+    if bases.is_empty() {
+        return Err("No hay bases de datos configuradas en db_config.json.".to_string());
+    }
+
+    let mut results = Vec::new();
+    for database in bases {
+        let mut item = HistorialBaseResult {
+            database: database.clone(),
+            cancelados: 0,
+            eliminados: 0,
+            control_limpiado: 0,
+            errores: Vec::new(),
+        };
+        match connect(&config, &database).await {
+            Ok(mut client) => {
+                if let Err(error) = limpiar_historial_base(&mut client, &mut item).await {
+                    item.errores.push(error);
+                }
+            }
+            Err(error) => item.errores.push(error),
+        }
+        results.push(item);
+    }
+
+    Ok(HistorialLimpiezaResult { bases: results })
+}
+
+async fn limpiar_historial_base(
+    client: &mut SqlClient,
+    item: &mut HistorialBaseResult,
+) -> Result<(), String> {
+    let control_rows = query_rows(
+        client,
+        "SELECT CASE WHEN OBJECT_ID('dbo.GastoNominaXML') IS NULL THEN 0 ELSE 1 END AS Existe",
+    )
+    .await?;
+    let control_exists = control_rows
+        .first()
+        .and_then(|row| row.get::<i32, _>("Existe"))
+        .unwrap_or(0)
+        == 1;
+
+    let has_gasto_ids = if control_exists {
+        query_rows(
+            client,
+            "SELECT CASE WHEN COL_LENGTH('dbo.GastoNominaXML', 'GastoIDs') IS NULL THEN 0 ELSE 1 END AS Existe",
+        )
+        .await?
+        .first()
+        .and_then(|row| row.get::<i32, _>("Existe"))
+        .unwrap_or(0)
+            == 1
+    } else {
+        false
+    };
+
+    // Solo lo procesado hoy según GastoNominaXML (FechaProceso).
+    let mut ids: Vec<i32> = Vec::new();
+    if control_exists {
+        let sql = if has_gasto_ids {
+            "SELECT GastoID, ISNULL(GastoIDs, '') AS GastoIDs FROM dbo.GastoNominaXML \
+             WHERE FechaProceso >= CAST(GETDATE() AS date) \
+               AND FechaProceso < DATEADD(day, 1, CAST(GETDATE() AS date))"
+        } else {
+            "SELECT GastoID, '' AS GastoIDs FROM dbo.GastoNominaXML \
+             WHERE FechaProceso >= CAST(GETDATE() AS date) \
+               AND FechaProceso < DATEADD(day, 1, CAST(GETDATE() AS date))"
+        };
+        for row in query_rows(client, sql).await? {
+            let raw = row.get::<&str, _>("GastoIDs").unwrap_or("").trim();
+            let mut found = false;
+            for part in raw.split(',') {
+                if let Ok(id) = part.trim().parse::<i32>() {
+                    if id > 0 {
+                        ids.push(id);
+                        found = true;
+                    }
+                }
+            }
+            if !found {
+                if let Some(id) = row.get::<i32, _>("GastoID") {
+                    if id > 0 {
+                        ids.push(id);
+                    }
+                }
+            }
+        }
+    }
+
+    // Red de seguridad para hoy: gastos de la app creados hoy (UltimoCambio de hoy),
+    // por si el control no tiene todos los IDs (XML con varios proyectos).
+    let extra_sql = "SELECT ID FROM dbo.Gasto \
+        WHERE LTRIM(RTRIM(Estatus)) IN ('SINAFECTAR', 'CONCLUIDO') \
+          AND CAST(ISNULL(UltimoCambio, GETDATE()) AS date) = CAST(GETDATE() AS date) \
+          AND (ISNULL(Observaciones, '') LIKE '% NOM del % - %' \
+               OR ISNULL(Observaciones, '') LIKE 'FINIQUITO % - %')";
+    for row in query_rows(client, extra_sql).await? {
+        if let Some(id) = row.get::<i32, _>("ID") {
+            ids.push(id);
+        }
+    }
+
+    ids.sort_unstable();
+    ids.dedup();
+
+    for id in ids {
+        let estatus = match estatus_gasto(client, id).await {
+            Ok(Some(estatus)) => estatus,
+            Ok(None) => continue,
+            Err(e) => {
+                item.errores
+                    .push(format!("Gasto {id}: no se pudo verificar el estatus: {e}"));
+                continue;
+            }
+        };
+
+        if estatus == "CONCLUIDO" {
+            let cancel =
+                format!("EXEC spAfectar 'GAS', {id}, 'CANCELAR', 'Todo', NULL, 'VGARCIA'");
+            let mut error: Option<String> = None;
+            match client.simple_query(&cancel).await {
+                Ok(stream) => {
+                    if let Err(e) = stream.into_first_result().await {
+                        error = Some(e.to_string());
+                    }
+                }
+                Err(e) => error = Some(e.to_string()),
+            }
+
+            let check = format!(
+                "SELECT LTRIM(RTRIM(Estatus)) AS Estatus FROM dbo.Gasto WHERE ID = {id}"
+            );
+            let nuevo = match client.simple_query(&check).await {
+                Ok(stream) => match stream.into_first_result().await {
+                    Ok(rows) => rows
+                        .first()
+                        .and_then(|row| row.get::<&str, _>("Estatus"))
+                        .map(|value| value.trim().to_uppercase()),
+                    Err(e) => {
+                        item.errores.push(format!(
+                            "Gasto {id}: no se pudo verificar el estatus: {e}"
+                        ));
+                        continue;
+                    }
+                },
+                Err(e) => {
+                    item.errores.push(format!(
+                        "Gasto {id}: no se pudo verificar el estatus: {e}"
+                    ));
+                    continue;
+                }
+            };
+
+            if nuevo.as_deref() == Some("CANCELADO") {
+                item.cancelados += 1;
+            } else {
+                item.errores.push(format!(
+                    "Gasto {id}: no quedó CANCELADO{}.",
+                    error
+                        .map(|detalle| format!(" ({detalle})"))
+                        .unwrap_or_default()
+                ));
+            }
+        } else if estatus == "SINAFECTAR" {
+            let borrar = format!(
+                "SET XACT_ABORT ON; BEGIN TRANSACTION; \
+                 DELETE FROM dbo.GastoD WHERE ID = {id}; \
+                 DELETE FROM dbo.Gasto WHERE ID = {id} AND LTRIM(RTRIM(Estatus)) = 'SINAFECTAR'; \
+                 IF @@ROWCOUNT = 0 BEGIN ROLLBACK TRANSACTION; THROW 50000, 'El gasto ya no esta SINAFECTAR.', 1; END \
+                 COMMIT TRANSACTION;"
+            );
+            let mut error: Option<String> = None;
+            match client.simple_query(&borrar).await {
+                Ok(stream) => {
+                    if let Err(e) = stream.into_first_result().await {
+                        error = Some(e.to_string());
+                    }
+                }
+                Err(e) => error = Some(e.to_string()),
+            }
+            match error {
+                None => item.eliminados += 1,
+                Some(e) => item
+                    .errores
+                    .push(format!("Gasto {id}: no se pudo eliminar: {e}")),
+            }
+        }
+    }
+
+    if control_exists {
+        let sin_params: &[&dyn tiberius::ToSql] = &[];
+        match client
+            .execute(
+                "DELETE FROM dbo.GastoNominaXML \
+                 WHERE FechaProceso >= CAST(GETDATE() AS date) \
+                   AND FechaProceso < DATEADD(day, 1, CAST(GETDATE() AS date))",
+                sin_params,
+            )
+            .await
+        {
+            Ok(result) => item.control_limpiado = result.total() as usize,
+            Err(e) => item
+                .errores
+                .push(format!("No se pudo limpiar GastoNominaXML: {e}")),
+        }
+    }
+
+    Ok(())
+}
+
+async fn estatus_gasto(client: &mut SqlClient, id: i32) -> Result<Option<String>, String> {
+    let check =
+        format!("SELECT LTRIM(RTRIM(Estatus)) AS Estatus FROM dbo.Gasto WHERE ID = {id}");
+    match client.simple_query(&check).await {
+        Ok(stream) => match stream.into_first_result().await {
+            Ok(rows) => Ok(rows
+                .first()
+                .and_then(|row| row.get::<&str, _>("Estatus"))
+                .map(|value| value.trim().to_uppercase())),
+            Err(e) => Err(e.to_string()),
+        },
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 async fn ensure_control_table(client: &mut SqlClient) -> Result<(), String> {
-    client
-        .simple_query(
-            "IF OBJECT_ID('dbo.GastoNominaXML') IS NULL \
+    let sql = "IF OBJECT_ID('dbo.GastoNominaXML') IS NULL \
              CREATE TABLE dbo.GastoNominaXML ( \
                UUID varchar(36) NOT NULL CONSTRAINT PK_GastoNominaXML PRIMARY KEY, \
                Empresa varchar(5) NULL, \
                Proveedor varchar(10) NULL, \
                RutaXml varchar(500) NULL, \
                GastoID int NULL, \
+               GastoIDs varchar(500) NULL, \
                FechaProceso datetime NOT NULL \
                  CONSTRAINT DF_GastoNominaXML_Fecha DEFAULT GETDATE() \
-             )",
-        )
+             ); \
+             IF COL_LENGTH('dbo.GastoNominaXML', 'GastoIDs') IS NULL \
+               ALTER TABLE dbo.GastoNominaXML ADD GastoIDs varchar(500) NULL; \
+             UPDATE dbo.GastoNominaXML SET GastoIDs = CAST(GastoID AS varchar(20)) \
+               WHERE GastoIDs IS NULL AND GastoID IS NOT NULL";
+    let stream = client
+        .simple_query(sql)
+        .await
+        .map_err(|e| format!("No se pudo preparar la tabla de control: {e}"))?;
+    stream
+        .into_results()
         .await
         .map_err(|e| format!("No se pudo preparar la tabla de control: {e}"))?;
     Ok(())
@@ -1426,7 +1708,7 @@ async fn insert_plan_inner(
         }
     }
 
-    insert_control(client, plan, gasto_ids.first().copied().unwrap_or(0)).await?;
+    insert_control(client, plan, &gasto_ids).await?;
 
     Ok(MovementInsertResult {
         uuid: plan.uuid.clone(),
@@ -1654,12 +1936,12 @@ async fn insert_gasto_d(
 async fn insert_control(
     client: &mut SqlClient,
     plan: &MovementPlan,
-    gasto_id: i32,
+    gasto_ids: &[i32],
 ) -> Result<(), String> {
     let sql = "IF NOT EXISTS (SELECT 1 FROM dbo.GastoNominaXML WHERE UUID = @P1) \
                INSERT INTO dbo.GastoNominaXML (\
-                 UUID, Empresa, Proveedor, RutaXml, GastoID, FechaProceso\
-               ) VALUES (@P1, @P2, @P3, @P4, @P5, GETDATE())";
+                 UUID, Empresa, Proveedor, RutaXml, GastoID, GastoIDs, FechaProceso\
+               ) VALUES (@P1, @P2, @P3, @P4, @P5, @P6, GETDATE())";
 
     let uuid = plan.uuid.clone();
     let empresa = plan
@@ -1673,7 +1955,20 @@ async fn insert_control(
         .map(|p| p.clave.clone())
         .unwrap_or_default();
     let ruta = truncate(&plan.ruta_xml, 500);
-    let params: Vec<&dyn tiberius::ToSql> = vec![&uuid, &empresa, &proveedor, &ruta, &gasto_id];
+    let gasto_id = gasto_ids.first().copied().unwrap_or(0);
+    let gasto_ids_text = gasto_ids
+        .iter()
+        .map(|id| id.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let params: Vec<&dyn tiberius::ToSql> = vec![
+        &uuid,
+        &empresa,
+        &proveedor,
+        &ruta,
+        &gasto_id,
+        &gasto_ids_text,
+    ];
 
     client
         .execute(sql, &params)
