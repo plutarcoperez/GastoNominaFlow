@@ -1,6 +1,6 @@
 [package]
 name = "gastominaflow"
-version = "0.1.4"
+version = "0.1.5"
 description = "GastoNominaFlow - Lectura y validación de CFDI de nómina para Intelisis"
 authors = ["GastoNominaFlow"]
 edition = "2021"
