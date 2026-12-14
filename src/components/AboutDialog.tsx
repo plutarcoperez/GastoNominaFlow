@@ -240,7 +240,24 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
                 }
               />
               <Row label="Usuario SQL" value={connection?.user || "—"} />
+              <Row
+                label="Contraseña"
+                value={
+                  connection
+                    ? connection.passwordEncrypted
+                      ? "Cifrada (Fernet)"
+                      : connection.hasPassword
+                        ? "Texto plano"
+                        : "No configurada"
+                    : "—"
+                }
+              />
             </div>
+            {connection?.passwordError && (
+              <p className="mt-1 text-[11px] text-destructive">
+                {connection.passwordError}
+              </p>
+            )}
             <p className="mt-2 break-all text-[11px] text-muted-foreground">
               .env: {connection?.envSource ?? "no encontrado"}
             </p>

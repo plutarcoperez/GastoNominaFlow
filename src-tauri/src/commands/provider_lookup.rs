@@ -40,28 +40,87 @@ fn env_or(keys: &[&str], default: &str) -> String {
     env_first(keys).unwrap_or_else(|| default.to_string())
 }
 
+/// `(local)` y `.` son alias de SQL Server; para TCP se usa `localhost`.
+fn normalize_host(value: &str) -> String {
+    let host = value.trim();
+    if host == "." || host.eq_ignore_ascii_case("(local)") {
+        return "localhost".to_string();
+    }
+    host.to_string()
+}
+
+/// Resuelve la contraseña: si es un token Fernet (`gAAAAA...`) se descifra con
+/// `FERNET_KEY`; si es texto plano se usa tal cual.
+fn resolve_password(raw: &str) -> (String, bool, Option<String>) {
+    let value = raw.trim();
+    if value.is_empty() {
+        return (String::new(), false, None);
+    }
+    if !value.starts_with("gAAAAA") {
+        return (value.to_string(), false, None);
+    }
+
+    let Some(key) = env_first(&["FERNET_KEY", "DB_FERNET_KEY", "SQL_SERVER_FERNET_KEY"]) else {
+        return (
+            String::new(),
+            true,
+            Some(
+                "La contraseña de SQL está cifrada (Fernet) pero falta FERNET_KEY en el .env."
+                    .to_string(),
+            ),
+        );
+    };
+
+    match crate::utils::fernet::decrypt(value, &key) {
+        Ok(password) => (password, true, None),
+        Err(error) => (
+            String::new(),
+            true,
+            Some(format!(
+                "No se pudo descifrar la contraseña de SQL con FERNET_KEY: {error}."
+            )),
+        ),
+    }
+}
+
 /// Configuración de conexión a SQL Server, leída del `.env`.
 pub(crate) struct SqlConfig {
     pub(crate) server: String,
     pub(crate) port: u16,
     pub(crate) user: String,
     pub(crate) password: String,
+    pub(crate) password_encrypted: bool,
+    pub(crate) password_error: Option<String>,
     pub(crate) trust_server_certificate: bool,
     pub(crate) encryption: String,
 }
 
 impl SqlConfig {
     pub(crate) fn from_env() -> Self {
+        let raw_password = env_or(
+            &[
+                "SQL_SERVER_PASS",
+                "SQL_SERVER_PASSWORD",
+                "DB_PASSWORD",
+                "DATABASE_PASSWORD_ENCRYPTED",
+                "DATABASE_PASSWORD",
+            ],
+            "",
+        );
+        let (password, password_encrypted, password_error) = resolve_password(&raw_password);
+
         Self {
-            server: env_or(&["SQL_SERVER_HOST", "DB_SERVER"], ""),
-            port: env_first(&["SQL_SERVER_PORT", "DB_PORT"])
+            server: normalize_host(&env_or(
+                &["SQL_SERVER_HOST", "DB_SERVER", "DATABASE_SERVER"],
+                "",
+            )),
+            port: env_first(&["SQL_SERVER_PORT", "DB_PORT", "DATABASE_PORT"])
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(1433),
-            user: env_or(&["SQL_SERVER_USER", "DB_USER"], ""),
-            password: env_or(
-                &["SQL_SERVER_PASS", "SQL_SERVER_PASSWORD", "DB_PASSWORD"],
-                "",
-            ),
+            user: env_or(&["SQL_SERVER_USER", "DB_USER", "DATABASE_USER"], ""),
+            password,
+            password_encrypted,
+            password_error,
             trust_server_certificate: env_first(&["SQL_SERVER_TRUST_CERT", "DB_TRUST_CERT"])
                 .map(|v| v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
@@ -91,6 +150,8 @@ pub struct DbConnectionInfo {
     pub port: u16,
     pub user: String,
     pub has_password: bool,
+    pub password_encrypted: bool,
+    pub password_error: Option<String>,
     pub encryption: String,
     pub trust_server_certificate: bool,
     /// `.env` de mayor prioridad que se cargó al iniciar.
@@ -115,6 +176,8 @@ pub fn get_db_connection_info(state: State<'_, AppState>) -> DbConnectionInfo {
         port: config.port,
         user: config.user.trim().to_string(),
         has_password: !config.password.is_empty(),
+        password_encrypted: config.password_encrypted,
+        password_error: config.password_error.clone(),
         encryption: config.encryption.trim().to_string(),
         trust_server_certificate: config.trust_server_certificate,
         env_source: crate::env_source().map(|path| path.to_string_lossy().to_string()),
@@ -128,6 +191,9 @@ pub(crate) async fn connect(config: &SqlConfig, database: &str) -> Result<SqlCli
             "No hay conexión SQL configurada. Revisa SQL_SERVER_HOST y SQL_SERVER_USER en el .env."
                 .to_string(),
         );
+    }
+    if let Some(error) = &config.password_error {
+        return Err(error.clone());
     }
 
     let mut cfg = TiberiusConfig::new();

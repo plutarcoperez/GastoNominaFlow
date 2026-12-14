@@ -1,6 +1,6 @@
 [package]
 name = "gastominaflow"
-version = "0.1.5"
+version = "0.1.6"
 description = "GastoNominaFlow - Lectura y validación de CFDI de nómina para Intelisis"
 authors = ["GastoNominaFlow"]
 edition = "2021"
@@ -43,6 +43,13 @@ rand = "0.8"
 thiserror = "1"
 dotenvy = "0.15"
 log = "0.4"
+
+# Descifrado Fernet (AES-128-CBC + HMAC-SHA256) para la contraseña de SQL.
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc", "block-padding"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
 
 # Recorrido recursivo de carpetas
 walkdir = "2"

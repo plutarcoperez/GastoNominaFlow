@@ -224,6 +224,8 @@ export interface DbConnectionInfo {
   port: number;
   user: string;
   hasPassword: boolean;
+  passwordEncrypted: boolean;
+  passwordError: string | null;
   encryption: string;
   trustServerCertificate: boolean;
   envSource: string | null;

@@ -164,6 +164,19 @@ export function DatabaseSettings() {
           <p className="break-all text-[11px] text-muted-foreground">
             db_config.json: {connection.dbConfigSource ?? "no encontrado"}
           </p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Contraseña:{" "}
+            {connection.passwordEncrypted
+              ? "cifrada (Fernet)"
+              : connection.hasPassword
+                ? "texto plano"
+                : "no configurada"}
+          </p>
+          {connection.passwordError && (
+            <p className="mt-1 text-[11px] text-destructive">
+              {connection.passwordError}
+            </p>
+          )}
           {!connection.configured && (
             <p className="mt-1 text-[11px] text-destructive">
               Sin conexión SQL configurada.
