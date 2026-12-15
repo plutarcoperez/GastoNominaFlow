@@ -11,6 +11,8 @@ import type {
   DbMapping,
   FolderPreview,
   HistoryCleanupResult,
+  HistoryListResult,
+  HistorySelection,
   MovementInsertResult,
   MovementPlan,
   NominaValidationUpdate,
@@ -93,9 +95,16 @@ export function getDbConnectionInfo(): Promise<DbConnectionInfo> {
   return invoke<DbConnectionInfo>("get_db_connection_info");
 }
 
-/** Cancela CONCLUIDO, elimina SINAFECTAR y limpia GastoNominaXML en las bases configuradas. */
-export function limpiarHistorial(): Promise<HistoryCleanupResult> {
-  return invoke<HistoryCleanupResult>("limpiar_historial");
+/** Lista los gastos generados por la app (control + patrón) en las bases configuradas. */
+export function getHistorialPruebas(): Promise<HistoryListResult> {
+  return invoke<HistoryListResult>("get_historial_pruebas");
+}
+
+/** Cancela CONCLUIDO y elimina SINAFECTAR solo de los gastos seleccionados. */
+export function limpiarHistorial(
+  seleccion: HistorySelection[],
+): Promise<HistoryCleanupResult> {
+  return invoke<HistoryCleanupResult>("limpiar_historial", { seleccion });
 }
 
 /** Abre el diálogo nativo para seleccionar una carpeta. */

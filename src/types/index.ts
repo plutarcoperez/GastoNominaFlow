@@ -377,3 +377,27 @@ export interface HistoryCleanupBase {
 export interface HistoryCleanupResult {
   bases: HistoryCleanupBase[];
 }
+
+export interface HistoryMovement {
+  database: string;
+  gastoId: number;
+  fechaProceso: string;
+  proveedor: string;
+  proyecto: string;
+  importe: number;
+  mov: string;
+  movId: string;
+  estatus: string;
+  observaciones: string;
+  enControl: boolean;
+}
+
+export interface HistoryListResult {
+  movimientos: HistoryMovement[];
+  errores: string[];
+}
+
+export interface HistorySelection {
+  database: string;
+  gastoId: number;
+}

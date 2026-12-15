@@ -1339,19 +1339,154 @@ pub struct HistorialBaseResult {
     pub errores: Vec<String>,
 }
 
-/// Resultado de la limpieza del historial en todas las bases configuradas.
+/// Resultado de la limpieza del historial en las bases con selección.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistorialLimpiezaResult {
     pub bases: Vec<HistorialBaseResult>,
 }
 
-/// Limpia el historial de pruebas: cancela los gastos `CONCLUIDO` creados por
-/// la app, elimina los `SINAFECTAR` y borra el control `GastoNominaXML`.
+/// Un gasto seleccionado para limpiar.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorialSeleccion {
+    pub database: String,
+    pub gasto_id: i32,
+}
+
+/// Un gasto generado por la app, para el historial de pruebas.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorialMovimiento {
+    pub database: String,
+    pub gasto_id: i32,
+    pub fecha_proceso: String,
+    pub proveedor: String,
+    pub proyecto: String,
+    pub importe: f64,
+    pub mov: String,
+    pub mov_id: String,
+    pub estatus: String,
+    pub observaciones: String,
+    pub en_control: bool,
+}
+
+/// Listado del historial de pruebas de todas las bases configuradas.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorialListadoResult {
+    pub movimientos: Vec<HistorialMovimiento>,
+    pub errores: Vec<String>,
+}
+
+struct ControlFila {
+    uuid: String,
+    ids: Vec<i32>,
+    ids_explicitos: bool,
+    proveedor: String,
+    fecha: String,
+}
+
+fn configured_bases(state: &AppState) -> Result<Vec<String>, String> {
+    let store = state
+        .db_config
+        .read()
+        .map_err(|_| "No se pudo leer la configuración de bases de datos.".to_string())?;
+    let mut names: Vec<String> = store
+        .catalog()
+        .entries
+        .into_iter()
+        .map(|entry| entry.name.trim().to_uppercase())
+        .filter(|name| !name.is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
+fn parse_control_ids(raw: &str, fallback: Option<i32>) -> Vec<i32> {
+    let mut ids: Vec<i32> = raw
+        .split(',')
+        .filter_map(|part| part.trim().parse::<i32>().ok())
+        .filter(|id| *id > 0)
+        .collect();
+    if ids.is_empty() {
+        if let Some(id) = fallback {
+            if id > 0 {
+                ids.push(id);
+            }
+        }
+    }
+    ids
+}
+
+async fn cargar_controles(client: &mut SqlClient) -> Result<Vec<ControlFila>, String> {
+    let control_exists = query_rows(
+        client,
+        "SELECT CASE WHEN OBJECT_ID('dbo.GastoNominaXML') IS NULL THEN 0 ELSE 1 END AS Existe",
+    )
+    .await?
+    .first()
+    .and_then(|row| row.get::<i32, _>("Existe"))
+    .unwrap_or(0)
+        == 1;
+    if !control_exists {
+        return Ok(Vec::new());
+    }
+
+    let has_gasto_ids = query_rows(
+        client,
+        "SELECT CASE WHEN COL_LENGTH('dbo.GastoNominaXML', 'GastoIDs') IS NULL THEN 0 ELSE 1 END AS Existe",
+    )
+    .await?
+    .first()
+    .and_then(|row| row.get::<i32, _>("Existe"))
+    .unwrap_or(0)
+        == 1;
+
+    let sql = if has_gasto_ids {
+        "SELECT UUID, ISNULL(GastoID, 0) AS GastoID, ISNULL(GastoIDs, '') AS GastoIDs, \
+                ISNULL(Proveedor, '') AS Proveedor, \
+                CONVERT(varchar(19), FechaProceso, 120) AS Fecha \
+         FROM dbo.GastoNominaXML"
+    } else {
+        "SELECT UUID, ISNULL(GastoID, 0) AS GastoID, '' AS GastoIDs, \
+                ISNULL(Proveedor, '') AS Proveedor, \
+                CONVERT(varchar(19), FechaProceso, 120) AS Fecha \
+         FROM dbo.GastoNominaXML"
+    };
+
+    let mut controles = Vec::new();
+    for row in query_rows(client, sql).await? {
+        let uuid = row.get::<&str, _>("UUID").unwrap_or("").trim().to_string();
+        if uuid.is_empty() {
+            continue;
+        }
+        let raw = row.get::<&str, _>("GastoIDs").unwrap_or("").trim().to_string();
+        let ids = parse_control_ids(&raw, row.get::<i32, _>("GastoID"));
+        if ids.is_empty() {
+            continue;
+        }
+        controles.push(ControlFila {
+            uuid,
+            ids,
+            ids_explicitos: !raw.is_empty(),
+            proveedor: row
+                .get::<&str, _>("Proveedor")
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+            fecha: row.get::<&str, _>("Fecha").unwrap_or("").trim().to_string(),
+        });
+    }
+    Ok(controles)
+}
+
+/// Lista los gastos generados por la app (control + patrón) para el historial.
 #[tauri::command]
-pub async fn limpiar_historial(
+pub async fn get_historial_pruebas(
     state: State<'_, AppState>,
-) -> Result<HistorialLimpiezaResult, String> {
+) -> Result<HistorialListadoResult, String> {
     let config = SqlConfig::from_env();
     if !config.is_configured() {
         return Err("No hay conexión SQL configurada en el .env.".to_string());
@@ -1360,29 +1495,168 @@ pub async fn limpiar_historial(
         return Err(error.clone());
     }
 
-    let bases = {
-        let store = state
-            .db_config
-            .read()
-            .map_err(|_| "No se pudo leer la configuración de bases de datos.".to_string())?;
-        let mut names: Vec<String> = store
-            .catalog()
-            .entries
-            .into_iter()
-            .map(|entry| entry.name.trim().to_uppercase())
-            .filter(|name| !name.is_empty())
+    let bases = configured_bases(&state)?;
+    let mut movimientos = Vec::new();
+    let mut errores = Vec::new();
+
+    for database in bases {
+        match connect(&config, &database).await {
+            Err(error) => errores.push(format!("{database}: {error}")),
+            Ok(mut client) => {
+                if let Err(error) =
+                    listar_historial_base(&mut client, &database, &mut movimientos).await
+                {
+                    errores.push(format!("{database}: {error}"));
+                }
+            }
+        }
+    }
+
+    movimientos.sort_by(|a, b| {
+        b.fecha_proceso
+            .cmp(&a.fecha_proceso)
+            .then_with(|| b.gasto_id.cmp(&a.gasto_id))
+    });
+
+    Ok(HistorialListadoResult {
+        movimientos,
+        errores,
+    })
+}
+
+async fn listar_historial_base(
+    client: &mut SqlClient,
+    database: &str,
+    movimientos: &mut Vec<HistorialMovimiento>,
+) -> Result<(), String> {
+    let controles = cargar_controles(client).await?;
+    let control_ids: Vec<i32> = {
+        let mut ids: Vec<i32> = controles
+            .iter()
+            .flat_map(|control| control.ids.iter().copied())
             .collect();
-        names.sort();
-        names.dedup();
-        names
+        ids.sort_unstable();
+        ids.dedup();
+        ids
     };
 
+    let mut sql = String::from(
+        "SELECT ID, LTRIM(RTRIM(Estatus)) AS Estatus, ISNULL(Acreedor, '') AS Acreedor, \
+                ISNULL(Proyecto, '') AS Proyecto, CAST(ISNULL(Importe, 0) AS float) AS Importe, \
+                ISNULL(Mov, '') AS Mov, ISNULL(MovID, '') AS MovID, \
+                ISNULL(Observaciones, '') AS Observaciones, \
+                CONVERT(varchar(19), ISNULL(UltimoCambio, GETDATE()), 120) AS UltimoCambio \
+         FROM dbo.Gasto \
+         WHERE ISNULL(Observaciones, '') LIKE '% NOM del % - %' \
+            OR ISNULL(Observaciones, '') LIKE 'FINIQUITO % - %'",
+    );
+    if !control_ids.is_empty() {
+        sql.push_str(" OR ID IN (");
+        sql.push_str(
+            &control_ids
+                .iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        sql.push(')');
+    }
+    sql.push_str(" ORDER BY ID");
+
+    for row in query_rows(client, &sql).await? {
+        let Some(gasto_id) = row.get::<i32, _>("ID") else {
+            continue;
+        };
+        let control = controles.iter().find(|c| c.ids.contains(&gasto_id));
+        let ultimo_cambio = row
+            .get::<&str, _>("UltimoCambio")
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let (fecha_proceso, en_control) = match control {
+            Some(c) if !c.fecha.is_empty() => (c.fecha.clone(), true),
+            Some(_) => (ultimo_cambio, true),
+            None => (ultimo_cambio, false),
+        };
+        movimientos.push(HistorialMovimiento {
+            database: database.to_string(),
+            gasto_id,
+            fecha_proceso,
+            proveedor: row
+                .get::<&str, _>("Acreedor")
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+            proyecto: row
+                .get::<&str, _>("Proyecto")
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+            importe: row.get::<f64, _>("Importe").unwrap_or(0.0),
+            mov: row.get::<&str, _>("Mov").unwrap_or("").trim().to_string(),
+            mov_id: row.get::<&str, _>("MovID").unwrap_or("").trim().to_string(),
+            estatus: row
+                .get::<&str, _>("Estatus")
+                .unwrap_or("")
+                .trim()
+                .to_uppercase(),
+            observaciones: row
+                .get::<&str, _>("Observaciones")
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+            en_control,
+        });
+    }
+
+    Ok(())
+}
+
+/// Limpia los gastos seleccionados: cancela `CONCLUIDO`, elimina `SINAFECTAR`
+/// y quita el control del XML solo si ya no le quedan gastos pendientes.
+#[tauri::command]
+pub async fn limpiar_historial(
+    state: State<'_, AppState>,
+    seleccion: Vec<HistorialSeleccion>,
+) -> Result<HistorialLimpiezaResult, String> {
+    let config = SqlConfig::from_env();
+    if !config.is_configured() {
+        return Err("No hay conexión SQL configurada en el .env.".to_string());
+    }
+    if let Some(error) = &config.password_error {
+        return Err(error.clone());
+    }
+    if seleccion.is_empty() {
+        return Err("No hay gastos seleccionados.".to_string());
+    }
+
+    let bases = configured_bases(&state)?;
     if bases.is_empty() {
         return Err("No hay bases de datos configuradas en db_config.json.".to_string());
     }
 
+    let mut por_base: BTreeMap<String, Vec<i32>> = BTreeMap::new();
+    for item in seleccion {
+        let base = item.database.trim().to_uppercase();
+        if base.is_empty() || item.gasto_id <= 0 {
+            continue;
+        }
+        if !bases.contains(&base) {
+            return Err(format!(
+                "La base '{}' no está configurada en db_config.json.",
+                item.database
+            ));
+        }
+        por_base.entry(base).or_default().push(item.gasto_id);
+    }
+    if por_base.is_empty() {
+        return Err("No hay gastos seleccionados.".to_string());
+    }
+
     let mut results = Vec::new();
-    for database in bases {
+    for (database, mut ids) in por_base {
+        ids.sort_unstable();
+        ids.dedup();
         let mut item = HistorialBaseResult {
             database: database.clone(),
             cancelados: 0,
@@ -1392,7 +1666,7 @@ pub async fn limpiar_historial(
         };
         match connect(&config, &database).await {
             Ok(mut client) => {
-                if let Err(error) = limpiar_historial_base(&mut client, &mut item).await {
+                if let Err(error) = limpiar_seleccion_base(&mut client, &ids, &mut item).await {
                     item.errores.push(error);
                 }
             }
@@ -1404,85 +1678,14 @@ pub async fn limpiar_historial(
     Ok(HistorialLimpiezaResult { bases: results })
 }
 
-async fn limpiar_historial_base(
+async fn limpiar_seleccion_base(
     client: &mut SqlClient,
+    ids: &[i32],
     item: &mut HistorialBaseResult,
 ) -> Result<(), String> {
-    let control_rows = query_rows(
-        client,
-        "SELECT CASE WHEN OBJECT_ID('dbo.GastoNominaXML') IS NULL THEN 0 ELSE 1 END AS Existe",
-    )
-    .await?;
-    let control_exists = control_rows
-        .first()
-        .and_then(|row| row.get::<i32, _>("Existe"))
-        .unwrap_or(0)
-        == 1;
+    let seleccionados: HashSet<i32> = ids.iter().copied().collect();
 
-    let has_gasto_ids = if control_exists {
-        query_rows(
-            client,
-            "SELECT CASE WHEN COL_LENGTH('dbo.GastoNominaXML', 'GastoIDs') IS NULL THEN 0 ELSE 1 END AS Existe",
-        )
-        .await?
-        .first()
-        .and_then(|row| row.get::<i32, _>("Existe"))
-        .unwrap_or(0)
-            == 1
-    } else {
-        false
-    };
-
-    // Solo lo procesado hoy según GastoNominaXML (FechaProceso).
-    let mut ids: Vec<i32> = Vec::new();
-    if control_exists {
-        let sql = if has_gasto_ids {
-            "SELECT GastoID, ISNULL(GastoIDs, '') AS GastoIDs FROM dbo.GastoNominaXML \
-             WHERE FechaProceso >= CAST(GETDATE() AS date) \
-               AND FechaProceso < DATEADD(day, 1, CAST(GETDATE() AS date))"
-        } else {
-            "SELECT GastoID, '' AS GastoIDs FROM dbo.GastoNominaXML \
-             WHERE FechaProceso >= CAST(GETDATE() AS date) \
-               AND FechaProceso < DATEADD(day, 1, CAST(GETDATE() AS date))"
-        };
-        for row in query_rows(client, sql).await? {
-            let raw = row.get::<&str, _>("GastoIDs").unwrap_or("").trim();
-            let mut found = false;
-            for part in raw.split(',') {
-                if let Ok(id) = part.trim().parse::<i32>() {
-                    if id > 0 {
-                        ids.push(id);
-                        found = true;
-                    }
-                }
-            }
-            if !found {
-                if let Some(id) = row.get::<i32, _>("GastoID") {
-                    if id > 0 {
-                        ids.push(id);
-                    }
-                }
-            }
-        }
-    }
-
-    // Red de seguridad para hoy: gastos de la app creados hoy (UltimoCambio de hoy),
-    // por si el control no tiene todos los IDs (XML con varios proyectos).
-    let extra_sql = "SELECT ID FROM dbo.Gasto \
-        WHERE LTRIM(RTRIM(Estatus)) IN ('SINAFECTAR', 'CONCLUIDO') \
-          AND CAST(ISNULL(UltimoCambio, GETDATE()) AS date) = CAST(GETDATE() AS date) \
-          AND (ISNULL(Observaciones, '') LIKE '% NOM del % - %' \
-               OR ISNULL(Observaciones, '') LIKE 'FINIQUITO % - %')";
-    for row in query_rows(client, extra_sql).await? {
-        if let Some(id) = row.get::<i32, _>("ID") {
-            ids.push(id);
-        }
-    }
-
-    ids.sort_unstable();
-    ids.dedup();
-
-    for id in ids {
+    for &id in ids {
         let estatus = match estatus_gasto(client, id).await {
             Ok(Some(estatus)) => estatus,
             Ok(None) => continue,
@@ -1506,30 +1709,14 @@ async fn limpiar_historial_base(
                 Err(e) => error = Some(e.to_string()),
             }
 
-            let check = format!(
-                "SELECT LTRIM(RTRIM(Estatus)) AS Estatus FROM dbo.Gasto WHERE ID = {id}"
-            );
-            let nuevo = match client.simple_query(&check).await {
-                Ok(stream) => match stream.into_first_result().await {
-                    Ok(rows) => rows
-                        .first()
-                        .and_then(|row| row.get::<&str, _>("Estatus"))
-                        .map(|value| value.trim().to_uppercase()),
-                    Err(e) => {
-                        item.errores.push(format!(
-                            "Gasto {id}: no se pudo verificar el estatus: {e}"
-                        ));
-                        continue;
-                    }
-                },
+            let nuevo = match estatus_gasto(client, id).await {
+                Ok(valor) => valor,
                 Err(e) => {
-                    item.errores.push(format!(
-                        "Gasto {id}: no se pudo verificar el estatus: {e}"
-                    ));
+                    item.errores
+                        .push(format!("Gasto {id}: no se pudo verificar el estatus: {e}"));
                     continue;
                 }
             };
-
             if nuevo.as_deref() == Some("CANCELADO") {
                 item.cancelados += 1;
             } else {
@@ -1566,21 +1753,74 @@ async fn limpiar_historial_base(
         }
     }
 
-    if control_exists {
+    // Control: quitar solo los XML tocados que ya no tienen gastos pendientes.
+    let controles = cargar_controles(client).await?;
+    for control in controles {
+        if !control.ids.iter().any(|id| seleccionados.contains(id)) {
+            continue;
+        }
+        let lista = control
+            .ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let pendientes_sql = if control.ids_explicitos {
+            format!(
+                "SELECT COUNT(*) AS n FROM dbo.Gasto \
+                 WHERE ID IN ({lista}) AND LTRIM(RTRIM(Estatus)) IN ('SINAFECTAR', 'CONCLUIDO')"
+            )
+        } else {
+            let prov = control.proveedor.replace('\'', "''");
+            let mut sql = format!(
+                "SELECT COUNT(*) AS n FROM dbo.Gasto \
+                 WHERE LTRIM(RTRIM(Estatus)) IN ('SINAFECTAR', 'CONCLUIDO') \
+                   AND (ID IN ({lista})"
+            );
+            if !control.fecha.is_empty() {
+                let fecha = control.fecha.replace('\'', "''");
+                sql.push_str(&format!(
+                    " OR (ISNULL(Acreedor, '') = N'{prov}' \
+                     AND CAST(ISNULL(UltimoCambio, GETDATE()) AS date) = CAST(CONVERT(datetime, '{fecha}', 120) AS date) \
+                     AND (ISNULL(Observaciones, '') LIKE '% NOM del % - %' \
+                          OR ISNULL(Observaciones, '') LIKE 'FINIQUITO % - %'))"
+                ));
+            }
+            sql.push_str(")");
+            sql
+        };
+
+        let pendientes = match query_rows(client, &pendientes_sql).await {
+            Ok(rows) => rows
+                .first()
+                .and_then(|row| row.get::<i32, _>("n"))
+                .unwrap_or(1),
+            Err(e) => {
+                item.errores.push(format!(
+                    "XML {}: no se pudo verificar si quedan pendientes: {e}",
+                    control.uuid
+                ));
+                continue;
+            }
+        };
+        if pendientes > 0 {
+            continue;
+        }
+
+        let uuid = control.uuid.replace('\'', "''");
         let sin_params: &[&dyn tiberius::ToSql] = &[];
         match client
             .execute(
-                "DELETE FROM dbo.GastoNominaXML \
-                 WHERE FechaProceso >= CAST(GETDATE() AS date) \
-                   AND FechaProceso < DATEADD(day, 1, CAST(GETDATE() AS date))",
+                format!("DELETE FROM dbo.GastoNominaXML WHERE UUID = N'{uuid}'"),
                 sin_params,
             )
             .await
         {
-            Ok(result) => item.control_limpiado = result.total() as usize,
-            Err(e) => item
-                .errores
-                .push(format!("No se pudo limpiar GastoNominaXML: {e}")),
+            Ok(result) => item.control_limpiado += result.total() as usize,
+            Err(e) => item.errores.push(format!(
+                "XML {}: no se pudo limpiar el control: {e}",
+                control.uuid
+            )),
         }
     }
 
