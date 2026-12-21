@@ -1842,22 +1842,7 @@ async fn estatus_gasto(client: &mut SqlClient, id: i32) -> Result<Option<String>
     }
 }
 
-async fn ensure_control_table(client: &mut SqlClient) -> Result<(), String> {
-    let sql = "IF OBJECT_ID('dbo.GastoNominaXML') IS NULL \
-             CREATE TABLE dbo.GastoNominaXML ( \
-               UUID varchar(36) NOT NULL CONSTRAINT PK_GastoNominaXML PRIMARY KEY, \
-               Empresa varchar(5) NULL, \
-               Proveedor varchar(10) NULL, \
-               RutaXml varchar(500) NULL, \
-               GastoID int NULL, \
-               GastoIDs varchar(500) NULL, \
-               FechaProceso datetime NOT NULL \
-                 CONSTRAINT DF_GastoNominaXML_Fecha DEFAULT GETDATE() \
-             ); \
-             IF COL_LENGTH('dbo.GastoNominaXML', 'GastoIDs') IS NULL \
-               ALTER TABLE dbo.GastoNominaXML ADD GastoIDs varchar(500) NULL; \
-             UPDATE dbo.GastoNominaXML SET GastoIDs = CAST(GastoID AS varchar(20)) \
-               WHERE GastoIDs IS NULL AND GastoID IS NOT NULL";
+async fn run_control_statement(client: &mut SqlClient, sql: &str) -> Result<(), String> {
     let stream = client
         .simple_query(sql)
         .await
@@ -1866,6 +1851,43 @@ async fn ensure_control_table(client: &mut SqlClient) -> Result<(), String> {
         .into_results()
         .await
         .map_err(|e| format!("No se pudo preparar la tabla de control: {e}"))?;
+    Ok(())
+}
+
+async fn ensure_control_table(client: &mut SqlClient) -> Result<(), String> {
+    // Cada paso va en un lote separado: SQL Server compila el lote completo
+    // antes de ejecutarlo, así que el UPDATE no puede ver una columna que se
+    // agrega en el mismo lote.
+    run_control_statement(
+        client,
+        "IF OBJECT_ID('dbo.GastoNominaXML') IS NULL \
+         CREATE TABLE dbo.GastoNominaXML ( \
+           UUID varchar(36) NOT NULL CONSTRAINT PK_GastoNominaXML PRIMARY KEY, \
+           Empresa varchar(5) NULL, \
+           Proveedor varchar(10) NULL, \
+           RutaXml varchar(500) NULL, \
+           GastoID int NULL, \
+           GastoIDs varchar(500) NULL, \
+           FechaProceso datetime NOT NULL \
+             CONSTRAINT DF_GastoNominaXML_Fecha DEFAULT GETDATE() \
+         )",
+    )
+    .await?;
+
+    run_control_statement(
+        client,
+        "IF COL_LENGTH('dbo.GastoNominaXML', 'GastoIDs') IS NULL \
+         ALTER TABLE dbo.GastoNominaXML ADD GastoIDs varchar(500) NULL",
+    )
+    .await?;
+
+    run_control_statement(
+        client,
+        "UPDATE dbo.GastoNominaXML SET GastoIDs = CAST(GastoID AS varchar(20)) \
+         WHERE GastoIDs IS NULL AND GastoID IS NOT NULL",
+    )
+    .await?;
+
     Ok(())
 }
 
